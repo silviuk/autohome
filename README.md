@@ -5,7 +5,7 @@ A Home Assistant dashboard that automatically organizes your devices by room and
 ## Try it locally
 
 1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.1.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.1.1` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
 3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 

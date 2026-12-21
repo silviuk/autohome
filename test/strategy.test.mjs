@@ -203,3 +203,30 @@ test("prefer the primary pack and keep charging data visible when the car sleeps
   assert.ok(overview(d).some(c=>c.name==="Wallbox"));
   assert.ok(flatten(find(d,"energy")).some(c=>c.entity==="sensor.bank_host_battery_soc" && c.features));
 });
+test("an off AC shows its actual state and wallbox mirrors share one history graph",()=>{
+  const h=house();
+  h.add("climate.ac",null,{}, {fan_mode:"High"},"off");
+  h.add("sensor.wallbox_power","power",{device_id:"wall"});
+  h.add("sensor.ev_charger_power","power",{device_id:"other"});
+  const d=generate({},h);
+  const ac=overview(d).find(c=>c.entity==="climate.ac");
+  assert.ok(ac && (!ac.state_content || ac.state_content.includes("state")));
+  assert.equal(flatten(find(d,"car")).filter(c=>c.type==="history-graph").length,1);
+});
+test("floor grouping preserves every light and puts motion alongside access",()=>{
+  const h=house();
+  for(let i=0;i<6;i++){
+    h.areas[i]={name:"Room "+i,floor_id:"up"};
+    h.add("light.room_"+i,null,{area_id:String(i)});
+  }
+  h.add("lock.entry");
+  h.add("binary_sensor.door","door");
+  h.add("binary_sensor.motion","motion");
+  h.add("binary_sensor.fire","smoke");
+  h.add("camera.outside");
+  const d=generate({},h);
+  assert.equal(find(d,"lights").sections.length,1);
+  assert.equal(flatten(find(d,"lights")).filter(c=>c.type==="tile").length,6);
+  assert.equal(find(d,"security").sections.length,4);
+  verify(d,h);
+});

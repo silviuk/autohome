@@ -1,4 +1,4 @@
-// Autohome · 1.1.0 · standalone Home Assistant dashboard strategy
+// Autohome · 1.1.1 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -67,7 +67,7 @@ function tile(e, name, extra={}) {
   return {type:"tile",entity:e.id,...(name ? {name} : {}),
     tap_action:more,icon_tap_action:light(e) ? {action:"toggle"} : more,
     ...(dim ? {features:[{type:"light-brightness"}],features_position:"bottom"} : {}),
-    grid_options:{columns:(name||e.name).length>16?12:6,rows:"auto"},...extra};
+    grid_options:{columns:(name||e.name).length>13?12:6,rows:"auto"},...extra};
 }
 // A bounded details list keeps large registries from pushing the other sections off screen.
 export function listItems(config,states) {
@@ -116,6 +116,7 @@ class AutohomeList extends HTMLElement {
     this.previous=states;
     this.items=listItems(this.config,states);
     const n=this.items.length;
+    this.details.hidden=mode==="available" && n===0;
     this.summary.className=n && mode==="on"?"alert":n && ["low","offline","devices"].includes(mode)?"warn":"";
     this.summary.textContent=mode==="offline" ? n+" of "+entities.length+" "+title :
       mode==="devices"?n+" devices with missing readings":title+" · "+n;
@@ -192,7 +193,14 @@ function cards(items,limit=8) {
   if(items.length>limit)result.push(fold("More readings",items.slice(limit)));
   return result;
 }
-const byRoom = (items,icon) => group(items,e=>e.areaId).map(g=>section(roomTitle(g[0]),icon,cards(g)));
+function byRoom(items,icon){
+  const rooms=group(items,e=>e.areaId);
+  const roomSections=rooms.map(g=>section(roomTitle(g[0]),icon,cards(g)));
+  if(rooms.length<=4)return roomSections;
+  // Stack small rooms on the same floor to avoid empty space between rows.
+  return group(rooms,g=>g[0].floor||g[0].areaId).map(floor=>
+    section(null,null,floor.flatMap(g=>section(roomTitle(g[0]),icon,cards(g)).cards)));
+}
 const history = (title, items, rename=label) => items.length ? {type:"history-graph",title,hours_to_show:24,
   entities:items.slice(0,5).map(e=>({entity:e.id,name:rename(e)})),grid_options:{columns:12,rows:"auto"}} : null;
 const message = content => ({type:"markdown",content});
@@ -321,7 +329,7 @@ export function generateDashboard(config={},hass={}) {
     headline, section("Favorites","star-outline",cards(favorites)),
     section(highlights.length?"Comfort":"Status","home-thermometer",[
       ...highlights.map(e=>tile(e,thermal.includes(e)?thermalName(e):match(e,/\bventilation\b/)?"Ventilation":label(e),
-        e.attrs.fan_mode?{state_content:["fan_mode"]}:{})),coverage(),fold("Active equipment faults",faults,"on")]),
+        e.attrs.fan_mode && match(e,/\bventilation\b/)?{state_content:["state","fan_mode"]}:{})),coverage(),fold("Active equipment faults",faults,"on")]),
     section("Rooms","lightbulb-group",roomCards.slice(0,8)),
     !headline && !lights.length && !controls.length && !favorites.length ?
       section("At home","home",cards(distinct([...locks,...openings,...outlets,...domain("person"),...power,...rooms,...all.filter(sensor),...all]).slice(0,8))) : null
@@ -350,11 +358,11 @@ export function generateDashboard(config={},hass={}) {
   const online=e=>({condition:"state",entity:e.id,state_not:["unknown","unavailable"]});
   add("car",group(ordered(ev),e=>e.deviceId || e.areaId).map(g=>{
     const name=(g[0].deviceName||"Vehicle & charging").replace(/\s*\(ID:.*?\)/i,"");
-    const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e))).slice(0,8);
-    const graph=history("Charging · 24 h",ordered(g.filter(e=>power.includes(e)&&e.reporting)));
+    const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e)&&!match(e,/\brated output power\b/))).slice(0,8);
+    const graph=g.includes(charger)?history("Charging · 24 h",[charger],namePower):null;
     return section(name,"car-electric",[
       fold("readings offline",g,"offline"),
-      ...focus.map(e=>tile(e,label(e).replace(name,"").trim()||label(e),{visibility:[online(e)]})),
+      ...focus.map(e=>tile(e,(label(e).replace(name,"").trim()||label(e)).replace(/Charging Duration \(s\)/i,"Duration").replace(/Last Session /i,"Last "),{visibility:[online(e)]})),
       graph,fold("Other live readings",g.filter(e=>!focus.includes(e)),"available")
     ]);
   }));
@@ -376,8 +384,10 @@ export function generateDashboard(config={},hass={}) {
     section("Unassigned","lightbulb-outline",cards(ordered(lights.filter(e=>!e.areaId)),4))
   ]);
   add("security",[
-    section("Access","lock",cards([...locks,...covers,...alarms])),
-    section("Doors & windows","door",cards(openings)),
+    section(null,null,[
+      ...(section("Access","lock",cards([...locks,...covers,...alarms]))?.cards||[]),
+      ...(section("Doors & windows","door",cards(openings))?.cards||[])
+    ]),
     section("Cameras","cctv",cameras.map(e=>config.camera_previews===true ?
       {type:"picture-entity",entity:e.id,camera_view:"auto",tap_action:more}:tile(e))),
     section("Smoke & water","shield-alert",[coverage(),...cards(detectors,12)]),
