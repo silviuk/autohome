@@ -1,0 +1,24 @@
+# All settings below type are optional. Example IDs are fictional.
+strategy:
+  type: custom:autohome-dashboard
+  title: Our home
+  battery_threshold: 25
+  camera_previews: false
+  area_controls: true
+  favorites:
+    - light.reading_lamp
+    - climate.downstairs
+  prefer:
+    weather: weather.local
+    temperature: sensor.lounge_temperature
+    humidity: sensor.lounge_humidity
+    carbon_dioxide: sensor.study_co2
+    battery: sensor.storage_percentage
+    solar: sensor.roof_output
+    grid: sensor.utility_meter
+    car: sensor.vehicle_charge
+  exclude:
+    - light.status_led
+  exclude_areas: [workshop]
+  exclude_labels: [private]
+  hide_views: [car]
