@@ -1,4 +1,4 @@
-// Autohome · 1.0.0 · standalone Home Assistant dashboard strategy
+// Autohome · 1.1.0 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -20,7 +20,7 @@ const fault = e => binary(e) && oneOf(e.kind,"problem tamper");
 const entry = e => binary(e) && oneOf(e.kind,"door garage_door opening window lock");
 const air = e => sensor(e) && oneOf(e.kind,"temperature humidity carbon_dioxide pm25 pm10 volatile_organic_compounds air_quality_index atmospheric_pressure");
 const equipment = /\b(cpu|processor|mcu|battery|gpu|inverter|device|disk|drive|nozzle|printer|extruder|heatsink|chip|boiler|supply|return|exhaust|coolant|pipe|setpoint|target|ignition|board|hot water|pv|solar|freezer|fridge|refrigerator|ventilation|heat pump|heatpump|rack|chamber|power station)\b/;
-const vehicle = /\b(tesla|evcc|wallbox|wall box|evse|electric vehicle|electric car|car charger|car charging|car battery|car range|ev charger|ev charging|ev battery|ev range|vehicle|charge point|charging station|traction battery|odometer|tyre pressure|tire pressure|fuel level)\b/;
+const vehicle = /\b(tesla|evcc|wallbox|wall box|evse|electric vehicle|charger id ne|electric car|car charger|car charging|car battery|car range|ev charger|ev charging|ev battery|ev range|vehicle|charge point|charging station|traction battery|odometer|tyre pressure|tire pressure|fuel level)\b/;
 const energyDevice = /\b(inverter|solar|pv|photovoltaic|grid|mains|home battery|house battery|battery storage|powerwall|power station|battery bank|storage system|ess)\b/;
 function inventory(config,hass) {
   const hidden = new Set(array(config.exclude));
@@ -51,6 +51,7 @@ function inventory(config,hass) {
       diagnostic:reg.entity_category === "diagnostic", group:Array.isArray(attrs.entity_id)};
     e.car = id===config.prefer?.car || labels.includes("autohome_car") || labels.includes("sem_ev") || vehicle.test(words) ||
       /^(tesla_fleet|tesla_ble|evcc|wallbox|renault|volvooncall|bmw_connected_drive)$/.test(reg.platform);
+    if(/^(ev )?charger\s*\(id:/i.test(e.deviceName||""))e.car=true;
     e.storage = !e.car && (id===config.prefer?.battery || energyDevice.test(words) || labels.includes("autohome_energy") ||
       /\b(batteries|battery soc|battery state of charge|battery capacity kwh)\b/.test(words));
     e.priority = labels.includes("autohome_primary") || labels.includes("sem_primary");
@@ -66,13 +67,103 @@ function tile(e, name, extra={}) {
   return {type:"tile",entity:e.id,...(name ? {name} : {}),
     tap_action:more,icon_tap_action:light(e) ? {action:"toggle"} : more,
     ...(dim ? {features:[{type:"light-brightness"}],features_position:"bottom"} : {}),
-    grid_options:{columns:6,rows:"auto"},...extra};
+    grid_options:{columns:(name||e.name).length>16?12:6,rows:"auto"},...extra};
 }
-function rows(items,title) {
-  return {type:"entities",...(title?{title}:{}),show_header_toggle:false,
-    entities:items.map(e=>({entity:e.id,type:"simple-entity",tap_action:more})),
-    grid_options:{columns:12,rows:"auto"}};
+// A bounded details list keeps large registries from pushing the other sections off screen.
+export function listItems(config,states) {
+  const {mode,entities}=config;
+  const items=entities.filter(({entity})=>{
+    const value=states[entity]?.state ?? "unavailable";
+    if(mode==="offline" || mode==="devices")return ["unknown","unavailable"].includes(value);
+    if(mode==="on")return value==="on";
+    if(mode==="available")return !["unknown","unavailable"].includes(value);
+    if(mode==="low")return value.trim()!=="" && Number(value)<config.threshold;
+    return true;
+  });
+  if(mode!=="devices")return items;
+  return group(items,e=>e.device || e.entity).map(g=>({...g[0],count:g.length}));
 }
+class AutohomeList extends HTMLElement {
+  constructor(){
+    super();
+    const root=this.attachShadow({mode:"open"});
+    root.innerHTML=`<style>
+      :host{display:block;min-width:0}
+      ha-card{overflow:hidden}
+      summary{cursor:pointer;line-height:1.45;padding:15px 16px;font-weight:500;overflow-wrap:anywhere}
+      summary.warn{color:var(--primary-text-color);background:var(--warning-color,#ff9800);background:color-mix(in srgb,var(--warning-color,#ff9800) 14%,transparent);border-inline-start:4px solid var(--warning-color,#ff9800)}
+      summary.alert{border-inline-start:4px solid var(--error-color,#db4437)}
+      summary:hover,button:hover{background-color:var(--secondary-background-color)}
+      div{max-height:340px;overflow:auto}
+      button{color:inherit;font:inherit;width:100%;text-align:start;cursor:pointer;background:none;border:0;border-top:1px solid var(--divider-color);
+        display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;min-height:44px;overflow-wrap:anywhere}
+      small{font-size:inherit;color:var(--secondary-text-color);text-align:end;flex:none;max-width:45%}
+    </style><ha-card><details><summary></summary><div></div></details></ha-card>`;
+    this.details=root.querySelector("details");
+    this.summary=root.querySelector("summary");
+    this.body=root.querySelector("div");
+    this.details.ontoggle=()=>this.draw();
+  }
+  getCardSize(){return this.details.open?6:1;}
+  getGridOptions(){return {columns:12,rows:"auto"};}
+  setConfig(config){this.config=config;this.previous=null;this.update();}
+  set hass(value){this.current=value;this.update();}
+  update(){
+    if(!this.config || !this.current)return;
+    const {entities,mode,title}=this.config;
+    const states=this.current.states;
+    if(this.previous && entities.every(e=>this.previous[e.entity]===states[e.entity]))return;
+    this.previous=states;
+    this.items=listItems(this.config,states);
+    const n=this.items.length;
+    this.summary.className=n && mode==="on"?"alert":n && ["low","offline","devices"].includes(mode)?"warn":"";
+    this.summary.textContent=mode==="offline" ? n+" of "+entities.length+" "+title :
+      mode==="devices"?n+" devices with missing readings":title+" · "+n;
+    if(this.details.open)this.draw();
+  }
+  draw(){
+    if(!this.details.open || !this.items)return;
+    const top=this.body.scrollTop;
+    const focus=this.shadowRoot.activeElement?.dataset.id;
+    const fragment=document.createDocumentFragment();
+    for(const entry of this.items){
+      const state=this.current.states[entry.entity];
+      const button=document.createElement("button");
+      button.type="button";
+      button.dataset.id=entry.entity;
+      button.textContent=entry.name;
+      const reading=document.createElement("small");
+      reading.textContent=entry.count>1?entry.count+" readings":
+        state?(this.current.formatEntityState?.(state)??state.state):"Unavailable";
+      button.append(reading);
+      button.onclick=()=>this.dispatchEvent(new CustomEvent("hass-more-info",{
+        bubbles:true,composed:true,detail:{entityId:entry.entity}}));
+      fragment.append(button);
+    }
+    if(!this.items.length)fragment.append(document.createTextNode("No matching readings"));
+    this.body.replaceChildren(fragment);
+    if(focus)Array.from(this.body.children).find(el=>el.dataset.id===focus)?.focus({preventScroll:true});
+    this.body.scrollTop=top;
+  }
+}
+if(!customElements.get("autohome-list"))customElements.define("autohome-list",AutohomeList);
+function fold(title,items,mode="all",threshold){
+  if(!items.length)return null;
+  return {type:"custom:autohome-list",title,mode,threshold,
+    entities:items.map(e=>({entity:e.id,name:mode==="devices"?e.deviceName||e.name:e.name,
+      ...(mode==="devices"?{device:e.deviceId}:{})})),grid_options:{columns:12,rows:"auto"}};
+}
+function label(e){
+  const n=e.name.replace(/\s*\(ID:.*?\)/gi,"").replace(/\s+sensor(?:\s+WiFi)?\s+smoke$/i," smoke")
+    .replace(/smoke smoke$/i,"smoke")
+    .replace(/\s+sensor(?:\s+WiFi)?\s+(moisture|water leak)$/i,"").replace(/\s+thermostat$/i,"")
+    .replace(/\bBattery (\d+) (Host Battery|Extra (\d+) Battery) /i,(_,n,part,x)=>n+(x?" ext "+x:"")+" ")
+    .replace(/\s+(state of capacity|battery percentage|battery soc|soc|percentage)$/i,"")
+    .replace(/\s+\(local\)$/i,"").replace(/\s+Door 1$/i,"")
+    .replace(/\bRS485\s+/gi,"").trim();
+  return n || e.name;
+}
+
 function filter(title,items,conditions) {
   if(!items.length) return null;
   return {type:"entity-filter",entities:items.map(e=>({entity:e.id,type:"simple-entity",tap_action:more})),
@@ -80,7 +171,6 @@ function filter(title,items,conditions) {
     grid_options:{columns:12,rows:"auto"}};
 }
 const on = [{condition:"state",state:"on"}];
-const offline = [{condition:"or",conditions:["unknown","unavailable"].map(state=>({condition:"state",state}))}];
 function section(title,icon,cards,span=1) {
   const content=cards.filter(Boolean);
   if(!content.length) return null;
@@ -98,17 +188,17 @@ function group(items,key) {
 }
 const roomTitle = e => [e.floor,e.room].filter(Boolean).join(" · ");
 function cards(items,limit=8) {
-  const result=items.slice(0,limit).map(e=>tile(e));
-  if(items.length>limit)result.push(rows(items.slice(limit)));
+  const result=items.slice(0,limit).map(e=>tile(e,label(e)));
+  if(items.length>limit)result.push(fold("More readings",items.slice(limit)));
   return result;
 }
 const byRoom = (items,icon) => group(items,e=>e.areaId).map(g=>section(roomTitle(g[0]),icon,cards(g)));
-const history = (title, items) => items.length ? {type:"history-graph",title,hours_to_show:24,
-  entities:items.slice(0,5).map(e=>e.id),grid_options:{columns:12,rows:"auto"}} : null;
+const history = (title, items, rename=label) => items.length ? {type:"history-graph",title,hours_to_show:24,
+  entities:items.slice(0,5).map(e=>({entity:e.id,name:rename(e)})),grid_options:{columns:12,rows:"auto"}} : null;
 const message = content => ({type:"markdown",content});
 function compact(items) {
   return {type:"grid",columns:Math.min(3,items.length),square:false,
-    grid_options:{columns:12,rows:"auto"},cards:items.map(([e,name,options])=>{
+    grid_options:{columns:"full",rows:"auto"},cards:items.map(([e,name,options])=>{
       const c=tile(e,name,options);
       delete c.grid_options;
       return c;
@@ -161,107 +251,153 @@ export function generateDashboard(config={},hass={}) {
     /\b(phase|l1|l2|l3|channel|clip|ct|individual)\b/.test(e.signal)?-5:
     /\b(grid power|power meter (local )?active power|net power)\b/.test(e.signal)?4:0);
   const vehicleBattery=get("car",ev.filter(e=>sensor(e)&&e.kind==="battery"));
-  const safetyCards=()=>[
+  const coverage=()=>fold("detectors not reporting",detectors,"offline");
+  const immediate=()=>[
     filter("Active detectors",detectors,on),
-    filter("Detectors not reporting",detectors,offline),
-    filter("Alarm triggered",alarms,[{condition:"state",state:"triggered"}]),
-    filter("Equipment alerts",problems,on)
+    filter("Alarm triggered",alarms,[{condition:"state",state:"triggered"}])
   ];
+  const limitFlags=problems.filter(e=>/\b(depth of discharge|dod)\b/.test(e.signal));
+  const faults=problems.filter(e=>!limitFlags.includes(e));
+  const alerts=()=>[...immediate(),coverage(),fold("Active equipment faults",faults,"on")];
+  const charger=get("charger",power.filter(e=>ev.includes(e)),e=>match(e,/\bwallbox\b/)?5:0);
+  const aqi=get("aqi",all.filter(e=>sensor(e)&&(e.kind==="air_quality_index"||/\baqi\b/.test(e.signal))));
+  const outsideHumidity=get("outdoor_humidity",all.filter(e=>sensor(e)&&e.kind==="humidity"&&
+    /\b(outside|outdoor|weather)\b/.test(e.signal)));
   const stats=[
-    [weather,"Outside",weather?.attrs.temperature!=null ? {state_content:["temperature"]}:{}],
-    [indoor("temperature"),"Indoor",{color:"amber"}],
-    [indoor("humidity"),"Humidity",{color:"blue"}],
+    [weather,"Outside",weather?.attrs.temperature!=null ? {state_content:["temperature"],color:"green"}:{}],
+    [outsideHumidity,"Humidity",{color:"blue"}],[aqi,"AQI",{color:"amber",icon:"mdi:air-filter"}],
+    [indoor("temperature"),"Indoor",{color:"amber"}],[indoor("humidity"),"Humidity",{color:"blue"}],
     [indoor("carbon_dioxide"),"CO₂",{color:"green"}],
-    [stateOfCharge,"Battery",{color:"green"}],[roof,"Solar",{color:"amber"}],
-    [meter,"Grid"],[vehicleBattery,"Car"],[covers.find(e=>e.kind==="garage"),"Garage"]
+    [stateOfCharge,"Battery",{color:"green",icon:"mdi:home-battery"}],[roof,"Solar",{color:"amber",icon:"mdi:solar-power"}],
+    [meter,"Grid",{icon:"mdi:transmission-tower"}],[vehicleBattery,"Car",{icon:"mdi:car-electric"}],
+    [charger,"Wallbox",{icon:"mdi:ev-station"}],[covers.find(e=>e.kind==="garage"),"Garage"]
   ].filter(([e])=>e);
-  const groups=group(lights,e=>e.areaId);
+  const ordered=items=>[...items].sort((a,b)=>Number(b.priority)-Number(a.priority)||
+    Number(b.reporting)-Number(a.reporting)||Number(!!b.floor)-Number(!!a.floor)||
+    Number(!!b.areaId)-Number(!!a.areaId));
+  const groups=group(ordered(lights.filter(e=>e.areaId)),e=>e.areaId);
   const visibleLights=new Set(lights.map(e=>e.id));
-  const roomCards=groups.map(g=>{
+  const groupLights=ordered(lights.filter(e=>e.group&&!e.areaId));
+  const roomCards=groupLights.map(e=>tile(e,e.name.replace(/\s+lights?$/i,"")));
+  for(const g of groups){
     const lead=g.find(e=>e.priority) || g.find(e=>e.group) || g[0];
-    // Never label a single lamp as a whole room when several are available.
-    if(!lead.areaId || g.length===1 || lead.group || lead.priority || config.area_controls===false)
-      return tile(lead,g.length===1 && lead.areaId ? lead.room : lead.name);
+    const represented=groupLights.some(e=>g.some(member=>e.attrs.entity_id.includes(member.id)) ||
+      e.name.toLowerCase().startsWith(lead.room.toLowerCase()+" "));
+    if(represented && !lead.priority)continue;
+    if(g.length===1 || lead.group || lead.priority || config.area_controls===false){
+      roomCards.push(tile(lead,g.length===1 ? lead.room : lead.name));
+      continue;
+    }
     const excluded=Object.keys(hass.states).filter(id=>{
       if(!id.startsWith("light.") || visibleLights.has(id))return false;
       const r=hass.entities?.[id];
       return (r?.area_id || hass.devices?.[r?.device_id]?.area_id)===lead.areaId;
     });
-    return {type:"area",area:lead.areaId,display_type:"compact",alert_classes:["moisture","smoke"],
+    roomCards.push({type:"area",area:lead.areaId,display_type:"compact",alert_classes:["moisture","smoke"],
       sensor_classes:[],exclude_entities:excluded,features:[{type:"area-controls",controls:["light"]}],
-      grid_options:{columns:12,rows:"auto"}};
-  });
+      grid_options:{columns:12,rows:"auto"}});
+  }
+  if(!roomCards.length)roomCards.push(...ordered(lights).slice(0,6).map(e=>tile(e)));
   const result={title:config.title||"Autohome",views:[]};
   const add=(path,sections,badges=[])=>{
     const [,title,icon]=views.find(v=>v[0]===path);
     const populated=sections.filter(Boolean);
     if(path!=="overview" && (array(config.hide_views).includes(path)||!populated.length))return;
     if(!populated.length)populated.push(section("Welcome","home",[message("No matching entities yet. Assign devices to rooms, then reload this dashboard.")]));
-    result.views.push({type:"sections",title,path,icon:"mdi:"+icon,max_columns:4,
+    result.views.push({type:"sections",title,path,icon:"mdi:"+icon,max_columns:4,dense_section_placement:true,
       header:{layout:"responsive",badges_position:"bottom",badges_wrap:"wrap"},badges,sections:populated});
   };
   const badges=locks.map(e=>({type:"entity",entity:e.id,show_name:true,tap_action:more,
     visibility:[{condition:"state",entity:e.id,state:"unlocked"}]}));
   const statRows=[];
   for(let i=0;i<stats.length;i+=3)statRows.push(compact(stats.slice(i,i+3)));
-  const headline=section("Home","home-outline",[...safetyCards(),...statRows,
-    ...(!statRows.length ? cards([...detectors,...alarms,...problems].slice(0,4)):[])],2);
+  const headline=section(null,null,[...immediate(),...statRows],2);
   const favorites=all.filter(e=>array(config.favorites).includes(e.id) && oneOf(e.domain,"sensor binary_sensor light lock climate fan weather switch cover media_player vacuum person"));
+  const thermal=all.filter(e=>sensor(e)&&/\b(hot water temperature|heatpump operating state|heat pump operating state)\b/.test(e.signal)&&!match(e,/\b(target|minimum|maximum|setpoint)\b/));
+  const comfort=ordered(controls.filter(e=>!e.car));
+  const highlights=distinct([...comfort.filter(e=>e.reporting).slice(0,2),...thermal,...comfort]).slice(0,4);
+  const thermalName=e=>e.kind==="temperature"?"Hot water":"Heat pump";
   add("overview",[
     headline, section("Favorites","star-outline",cards(favorites)),
-    section("Comfort","home-thermometer",cards(controls.slice(0,4))),
+    section(highlights.length?"Comfort":"Status","home-thermometer",[
+      ...highlights.map(e=>tile(e,thermal.includes(e)?thermalName(e):match(e,/\bventilation\b/)?"Ventilation":label(e),
+        e.attrs.fan_mode?{state_content:["fan_mode"]}:{})),coverage(),fold("Active equipment faults",faults,"on")]),
     section("Rooms","lightbulb-group",roomCards.slice(0,8)),
     !headline && !lights.length && !controls.length && !favorites.length ?
       section("At home","home",cards(distinct([...locks,...openings,...outlets,...domain("person"),...power,...rooms,...all.filter(sensor),...all]).slice(0,8))) : null
   ],badges);
   add("alarms",[
-    section(null,null,safetyCards()),
+    section("Active now","alarm-light",alerts()),
     section("Alarm systems","shield-lock",cards(alarms)),
     section("Smoke & gas","smoke-detector",cards(detectors.filter(e=>e.kind!=="moisture"))),
     section("Water leaks","water-alert",cards(detectors.filter(e=>e.kind==="moisture"))),
-    section("Equipment","alert-circle-outline",cards(problems))
+    section("Equipment","alert-circle-outline",[fold("Equipment status",faults),fold("Discharge limits active",limitFlags,"on")])
   ]);
-  const mainPower=distinct([meter,roof,...power.filter(e=>e.priority)].filter(Boolean));
+  const mainPower=distinct([meter,roof,charger,...power.filter(e=>e.priority)].filter(Boolean));
+  const packs=group(storage,e=>e.deviceId||e.id).map(g=>get("battery",g,e=>/\bextra\b/.test(e.signal)?-5:/\bhost\b/.test(e.signal)?0:4));
+  const totals=distinct([stateOfCharge,...packs].filter(Boolean));
+  const packTiles=totals.slice(0,8).map(e=>tile(e,e===stateOfCharge&&storage.length>1?"House battery":label(e).replace(/ Battery (\d+)/i," $1"),
+    {icon:"mdi:home-battery",features:[{type:"trend-graph",hours_to_show:24}]}));
+  const namePower=e=>e===meter?"Grid":e===roof?"Solar":e===charger?"Wallbox":label(e);
   add("energy",[
-    section("Batteries","home-battery",cards(storage)),
-    section("Energy now","transmission-tower",[...cards(mainPower),history("Power · 24 h",mainPower)]),
-    section("Solar","solar-power-variant",cards(solar.filter(e=>!mainPower.includes(e)))),
-    section("Power readings","flash",cards(power.filter(e=>!solar.includes(e)&&!mainPower.includes(e)),4)),
-    section("Energy meters","meter-electric-outline",cards(usage,4))
+    section("Energy now","transmission-tower",[...mainPower.slice(0,6).map(e=>tile(e,namePower(e))),
+      history("Power · 24 h",mainPower,namePower)]),
+    section("Batteries","home-battery",[...packTiles,fold("Other battery readings",storage.filter(e=>!totals.slice(0,8).includes(e)))],totals.length>2?2:1),
+    section("Meters","meter-electric-outline",[
+      fold("Solar",solar.filter(e=>!mainPower.includes(e))),fold("Power readings",power.filter(e=>!mainPower.slice(0,6).includes(e)&&!solar.includes(e))),
+      fold("Energy readings",usage)])
   ]);
-  add("car",group(ev,e=>e.deviceId || e.areaId).map(g=>section(g[0].deviceName || "Vehicle & charging","car-electric",[
-    ...cards(g,8), history("Charging · 24 h",g.filter(e=>power.includes(e)))
-  ])));
+  const online=e=>({condition:"state",entity:e.id,state_not:["unknown","unavailable"]});
+  add("car",group(ordered(ev),e=>e.deviceId || e.areaId).map(g=>{
+    const name=(g[0].deviceName||"Vehicle & charging").replace(/\s*\(ID:.*?\)/i,"");
+    const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e))).slice(0,8);
+    const graph=history("Charging · 24 h",ordered(g.filter(e=>power.includes(e)&&e.reporting)));
+    return section(name,"car-electric",[
+      fold("readings offline",g,"offline"),
+      ...focus.map(e=>tile(e,label(e).replace(name,"").trim()||label(e),{visibility:[online(e)]})),
+      graph,fold("Other live readings",g.filter(e=>!focus.includes(e)),"available")
+    ]);
+  }));
+  const assigned=rooms.filter(e=>e.areaId && !/\bsoil\b/.test(e.signal));
+  const readings=group(ordered(assigned),e=>e.areaId).flatMap(g=>group(g,e=>e.kind).map(set=>set[0]));
+  const liveRooms=readings.filter(e=>e.reporting);
   add("climate",[
-    section("Comfort","home-thermometer",cards(controls)),
-    section("Weather","weather-partly-cloudy",domain("weather").map(e=>tile(e,undefined,e.attrs.temperature!=null?{state_content:["state","temperature"]}:{}))),
-    ...byRoom(rooms,"thermometer")
+    section("Comfort","home-thermometer",comfort.map(e=>tile(e,match(e,/\bventilation\b/)?(e.domain==="fan"?"Fan":"Ventilation"):label(e),
+      e.domain==="climate" && e.attrs.fan_modes?.length ? {features:[{type:"climate-fan-modes",fan_modes:e.attrs.fan_modes,style:"dropdown"}],grid_options:{columns:12,rows:"auto"}}:{}))),
+    section("Heating","water-thermometer",[...thermal.map(e=>tile(e,thermalName(e))),history("Hot water · 24 h",thermal.filter(e=>e.kind==="temperature"),thermalName)]),
+    section("Rooms","thermometer",[
+      ...liveRooms.slice(0,16).map(e=>tile(e,e.room,{icon:({temperature:"mdi:thermometer",humidity:"mdi:water-percent"})[e.kind]||e.attrs.icon})),
+      fold("Other sensors",rooms.filter(e=>!liveRooms.slice(0,16).includes(e))) ]),
+    section("Weather","weather-partly-cloudy",domain("weather").map(e=>tile(e,undefined,e.attrs.temperature!=null?{state_content:["state","temperature"]}:{})))
   ]);
-  add("lights",[...byRoom(lights,"lightbulb-group"),section("Sockets","power-socket",cards(outlets))]);
+  add("lights",[
+    ...byRoom(ordered(lights.filter(e=>e.areaId)), "lightbulb-group"),
+    section("Sockets","power-socket",cards(ordered(outlets))),
+    section("Unassigned","lightbulb-outline",cards(ordered(lights.filter(e=>!e.areaId)),4))
+  ]);
   add("security",[
     section("Access","lock",cards([...locks,...covers,...alarms])),
     section("Doors & windows","door",cards(openings)),
     section("Cameras","cctv",cameras.map(e=>config.camera_previews===true ?
       {type:"picture-entity",entity:e.id,camera_view:"auto",tap_action:more}:tile(e))),
-    section("Smoke & water","shield-alert",[filter("Not reporting",detectors,offline),...cards(detectors)]),
+    section("Smoke & water","shield-alert",[coverage(),...cards(detectors,12)]),
     section("Presence & motion","motion-sensor",cards([...domain("person"),...motion]))
   ]);
   const tracked=all.filter(e=>!e.diagnostic && oneOf(e.domain,"light lock alarm_control_panel switch cover climate fan vacuum sensor binary_sensor camera water_heater humidifier"));
   const low=Number.isFinite(config.battery_threshold)?Math.max(1,Math.min(100,config.battery_threshold)):30;
-  const important=distinct([...detectors,...locks,...controls,...alarms,...lights,...outlets,...covers,...cameras]);
+  const service=all.filter(e=>sensor(e)&&match(e,/\b(lifespan|filter remaining|service counter|last successful backup|filter life)\b/));
   add("maintenance",[
     section("Device health","heart-pulse",[
       tracked.length?message("Monitoring **"+tracked.length+"** entities across **"+new Set(tracked.map(e=>e.deviceId).filter(Boolean)).size+"** registered devices."):null,
-      filter("Unavailable",tracked,[{condition:"state",state:"unavailable"}]),
-      filter("Unknown",important,[{condition:"state",state:"unknown"}]),
-      filter("Problems",problems,on),filter("Available updates",updates,on)
+      fold("Devices",tracked.filter(e=>e.deviceId),"devices"),
+      fold("readings missing",tracked,"offline"),fold("Equipment faults",faults,"on"),fold("Discharge limits active",limitFlags,"on")
     ]),
     section("Batteries","battery-medium",[
       filter("Below "+low+"%",batteries,[{condition:"numeric_state",below:low}]),
-      filter("Low battery",batteryWarnings,on),...(batteries.length?[rows(batteries)]:[])
+      filter("Low battery",batteryWarnings,on),fold("All batteries",batteries)
     ]),
-    section("Cleaning","robot-vacuum",cards(domain("vacuum"))),
-    section("Updates","update",updates.length?[rows(updates)]:[])
+    section("Service","tools",[...cards(domain("vacuum")),...service.slice(0,6).map(e=>tile(e,label(e).replace(/ lifespan$/i,""))),fold("Other service readings",service.slice(6))]),
+    section("Updates","update",[fold("Available updates",updates,"on")])
   ]);
   return result;
 }

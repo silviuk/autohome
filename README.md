@@ -1,11 +1,11 @@
 # Autohome
 
-A Home Assistant dashboard that automatically organizes your devices by room and function. One JavaScript module generates native Sections views, compact tiles, room lights, alerts, and history graphs. It uses your existing theme. No backend integration, token, external service, template helper, custom card, or JavaScript build step is required.
+A Home Assistant dashboard that automatically organizes your devices by room and function. One JavaScript module generates native Sections views, compact tiles, room lights, alerts, and history graphs. It uses your existing theme. No backend integration, token, external service, template helper, additional frontend plugin, or JavaScript build step is required.
 
 ## Try it locally
 
 1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.0.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.1.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
 3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 
@@ -16,9 +16,9 @@ strategy:
 
 Use a dedicated dashboard. Do not paste the strategy into a card or replace another dashboard. To undo, remove just the new dashboard and its resource if no other dashboard uses it.
 
-## Install from HACS
+## Install from Marketplace or HACS
 
-Open HACS → Custom repositories, add `https://github.com/silviuk/autohome` as a Dashboard (plugin), download Autohome and reload. Check Resources for `/hacsfiles/autohome/autohome.js` in module mode if it did not appear automatically. Use steps 3–4 above. Load only one copy of the module. Remove a manual resource entry before switching to HACS.
+In Home Assistant Marketplace or HACS, open Custom repositories and, add `https://github.com/silviuk/autohome` as a Dashboard (plugin), download Autohome and reload. Check Resources for `/hacsfiles/autohome/autohome.js` in module mode if it did not appear automatically. Use steps 3–4 above. Load only one copy of the module. Remove a manual resource entry before switching to HACS.
 
 ## What appears
 
@@ -66,7 +66,7 @@ See [customized.yaml](examples/customized.yaml). Everything except the strategy 
 - **Unknown strategy** — Check that the module URL opens as JavaScript, check for duplicate resources and refresh the browser cache. Bump the query version when replacing a local file.
 - **Missing room** — Check the area assignment and hidden or diagnostic status. Only rooms with recognized entities appear. Some older frontends expose less registry metadata.
 - **Unexpected sensor** — Label the preferred candidate or use the example's `prefer` options. Use `exclude` to remove individual entities.
-- **Long lists** — Apply exclusions, hide unused tabs or label nonessential devices. Large installations can generate many rows.
+- **Long lists** — Apply exclusions, hide unused tabs or label nonessential devices. Select a summary to expand its readings. Long lists scroll within the card. Selecting a row opens entity details.
 
 ## Development and distribution
 
