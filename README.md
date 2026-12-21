@@ -1,24 +1,24 @@
-# AutoHome Dashboard
+# Autohome
 
 A Home Assistant dashboard that automatically organizes your devices by room and function. One JavaScript module generates native Sections views, compact tiles, room lights, alerts, and history graphs. It uses your existing theme. No backend integration, token, external service, template helper, custom card, or JavaScript build step is required.
 
 ## Try it locally
 
-1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome-dashboard.js` into `/config/www/autohome-dashboard.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome-dashboard.js?v=1.0.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
-3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **AutoHome Dashboard** under community dashboards when available. Choose a new URL such as `autohome-dashboard`. Leave your current default alone.
+1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.0.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 
 ```yaml
 strategy:
-  type: custom:autohome-dashboard
+  type: custom:autohome
 ```
 
 Use a dedicated dashboard. Do not paste the strategy into a card or replace another dashboard. To undo, remove just the new dashboard and its resource if no other dashboard uses it.
 
 ## Install from HACS
 
-Open HACS → Custom repositories, add `https://github.com/silviuk/autohome-dashboard` as a Dashboard (plugin), download AutoHome Dashboard and reload. Check Resources for `/hacsfiles/autohome-dashboard/autohome-dashboard.js` in module mode if it did not appear automatically. Use steps 3–4 above. Load only one copy of the module. Remove a manual resource entry before switching to HACS.
+Open HACS → Custom repositories, add `https://github.com/silviuk/autohome` as a Dashboard (plugin), download Autohome and reload. Check Resources for `/hacsfiles/autohome/autohome.js` in module mode if it did not appear automatically. Use steps 3–4 above. Load only one copy of the module. Remove a manual resource entry before switching to HACS.
 
 ## What appears
 

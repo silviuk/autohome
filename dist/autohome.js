@@ -1,4 +1,4 @@
-// AutoHome Dashboard · 1.0.0 · standalone Home Assistant dashboard strategy
+// Autohome · 1.0.0 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -191,7 +191,7 @@ export function generateDashboard(config={},hass={}) {
       sensor_classes:[],exclude_entities:excluded,features:[{type:"area-controls",controls:["light"]}],
       grid_options:{columns:12,rows:"auto"}};
   });
-  const result={title:config.title||"AutoHome Dashboard",views:[]};
+  const result={title:config.title||"Autohome",views:[]};
   const add=(path,sections,badges=[])=>{
     const [,title,icon]=views.find(v=>v[0]===path);
     const populated=sections.filter(Boolean);
@@ -266,13 +266,13 @@ export function generateDashboard(config={},hass={}) {
   return result;
 }
 
-export class AutoHomeDashboard extends HTMLElement {
+export class Autohome extends HTMLElement {
   static generate(config,hass) {return generateDashboard(config,hass);}
-  static getCreateSuggestions(){return {title:"AutoHome Dashboard",icon:"mdi:home-variant-outline"};}
+  static getCreateSuggestions(){return {title:"Autohome",icon:"mdi:home-variant-outline"};}
 }
-const tag="ll-strategy-dashboard-autohome-dashboard";
-if(!customElements.get(tag))customElements.define(tag,AutoHomeDashboard);
+const tag="ll-strategy-dashboard-autohome";
+if(!customElements.get(tag))customElements.define(tag,Autohome);
 window.customStrategies ||= [];
-if(!window.customStrategies.some(s=>s.type==="autohome-dashboard"&&s.strategyType==="dashboard"))
-  window.customStrategies.push({type:"autohome-dashboard",strategyType:"dashboard",name:"AutoHome Dashboard",
+if(!window.customStrategies.some(s=>s.type==="autohome"&&s.strategyType==="dashboard"))
+  window.customStrategies.push({type:"autohome",strategyType:"dashboard",name:"Autohome",
     description:"Build a room-based dashboard from the devices in your home."});

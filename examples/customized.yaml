@@ -1,6 +1,6 @@
 # All settings below type are optional. Example IDs are fictional.
 strategy:
-  type: custom:autohome-dashboard
+  type: custom:autohome
   title: Our home
   battery_threshold: 25
   camera_previews: false

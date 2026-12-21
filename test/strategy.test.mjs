@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {generateDashboard as generate,AutoHomeDashboard,fromAudit} from "./setup.mjs";
+import {generateDashboard as generate,Autohome,fromAudit} from "./setup.mjs";
 
 function house() {
   const h={states:{},devices:{hub:{area_id:"office"}},entities:{},
@@ -43,15 +43,15 @@ function verify(d,h){
   walk(d);
 }
 test("single module registers the dashboard once",async()=>{
-  await import("../dist/autohome-dashboard.js?again");
-  assert.equal(customElements.get("ll-strategy-dashboard-autohome-dashboard"),AutoHomeDashboard);
+  await import("../dist/autohome.js?again");
+  assert.equal(customElements.get("ll-strategy-dashboard-autohome"),Autohome);
   assert.equal(window.customStrategies.length,1);
-  assert.equal(AutoHomeDashboard.getCreateSuggestions().title,"AutoHome Dashboard");
+  assert.equal(Autohome.getCreateSuggestions().title,"Autohome");
   const hacs=JSON.parse(readFileSync(new URL("../hacs.json",import.meta.url)));
-  assert.equal(hacs.filename,"autohome-dashboard.js");
+  assert.equal(hacs.filename,"autohome.js");
 });
 test("empty, restricted and minimal installations",()=>{
-  assert.deepEqual(paths(AutoHomeDashboard.generate({},{})),["overview"]);
+  assert.deepEqual(paths(Autohome.generate({},{})),["overview"]);
   const h=house();
   h.add("sensor.outdoor","temperature",{hidden_by:"user"});
   h.add("sensor.disabled","temperature",{disabled_by:"integration"});

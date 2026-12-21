@@ -2,7 +2,7 @@ globalThis.HTMLElement=class {};
 globalThis.window={};
 globalThis.customElements=new Map();
 customElements.define=customElements.set;
-export const {generateDashboard,AutoHomeDashboard}=await import("../dist/autohome-dashboard.js");
+export const {generateDashboard,Autohome}=await import("../dist/autohome.js");
 export function fromAudit(a) {
   const states={};
   for(const [id,e] of Object.entries(a.entities)){
