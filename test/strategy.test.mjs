@@ -230,3 +230,12 @@ test("floor grouping preserves every light and puts motion alongside access",()=
   assert.equal(find(d,"security").sections.length,4);
   verify(d,h);
 });
+test("identically named USB outputs stay distinct across state changes",()=>{
+  const h=house();
+  for(const id of ["light.usb_switch_2","light.usb_switch"])
+    h.add(id,null,{}, {friendly_name:"USB switch"});
+  const names=()=>flatten(find(generate({},h),"lights")).filter(c=>c.type==="tile").sort((a,b)=>a.entity.localeCompare(b.entity)).map(c=>c.name);
+  assert.deepEqual(names(),["USB switch 1","USB switch 2"]);
+  h.states["light.usb_switch"].state="unavailable";
+  assert.deepEqual(names(),["USB switch 1","USB switch 2"]);
+});

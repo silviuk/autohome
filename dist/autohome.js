@@ -1,4 +1,4 @@
-// Autohome · 1.1.1 · standalone Home Assistant dashboard strategy
+// Autohome · 1.1.2 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -189,7 +189,15 @@ function group(items,key) {
 }
 const roomTitle = e => [e.floor,e.room].filter(Boolean).join(" · ");
 function cards(items,limit=8) {
-  const result=items.slice(0,limit).map(e=>tile(e,label(e)));
+  const visible=items.slice(0,limit);
+  const names=visible.map(label);
+  const result=visible.map((e,i)=>{
+    const peers=visible.filter((_,j)=>names[j]===names[i]);
+    if(peers.length===1)return tile(e,names[i]);
+    // Keep numbering stable when availability changes the display order.
+    peers.sort((a,b)=>a.id.localeCompare(b.id,"en",{numeric:true}));
+    return tile(e,names[i]+" "+(peers.indexOf(e)+1));
+  });
   if(items.length>limit)result.push(fold("More readings",items.slice(limit)));
   return result;
 }
@@ -358,7 +366,7 @@ export function generateDashboard(config={},hass={}) {
   const online=e=>({condition:"state",entity:e.id,state_not:["unknown","unavailable"]});
   add("car",group(ordered(ev),e=>e.deviceId || e.areaId).map(g=>{
     const name=(g[0].deviceName||"Vehicle & charging").replace(/\s*\(ID:.*?\)/i,"");
-    const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e)&&!match(e,/\brated output power\b/))).slice(0,8);
+    const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e)&&!match(e,/\b(rated output power|bluetooth name|serial number|mac address)\b/))).slice(0,8);
     const graph=g.includes(charger)?history("Charging · 24 h",[charger],namePower):null;
     return section(name,"car-electric",[
       fold("readings offline",g,"offline"),
