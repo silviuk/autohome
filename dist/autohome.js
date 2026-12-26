@@ -1,4 +1,4 @@
-// Autohome · 1.2.1 · standalone Home Assistant dashboard strategy
+// Autohome · 1.2.2 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -77,7 +77,7 @@ function enableZoom() {
     dialog.style.cssText = "width:min(92vw,1200px);max-width:92vw;max-height:90dvh;background:var(--card-background-color);color:var(--primary-text-color);border:0;border-radius:16px";
     dialog.setAttribute("aria-label",config.title);
     const close = document.createElement("button");
-    close.textContent = "�";
+    close.textContent = "×";
     close.setAttribute("aria-label","Close");
     close.style.cssText = "display:block;margin-left:auto;background:none;color:inherit;border:0;font-size:24px;width:44px;height:44px;cursor:pointer";
     close.onclick = () => dialog.close();
@@ -97,7 +97,7 @@ function tile(e, name, extra={}) {
   return {type:"tile",entity:e.id,...(name ? {name} : {}),
     tap_action:more,icon_tap_action:light(e) ? {action:"toggle"} : more,
     ...(dim ? {features:[{type:"light-brightness"}],features_position:"bottom"} : {}),
-    grid_options:{columns:(name||e.name).length>13?12:6,rows:"auto"},...extra};
+    grid_options:{columns:(name||e.name).length>22?12:6,rows:"auto"},...extra};
 }
 // A bounded details list keeps large registries from pushing the other sections off screen.
 export function listItems(config,states) {
@@ -202,6 +202,19 @@ function filter(title,items,conditions) {
     grid_options:{columns:12,rows:"auto"}};
 }
 const on = [{condition:"state",state:"on"}];
+// Complete a pair before a wide tile, without crossing headings or charts.
+function pairTiles(cards){
+  let pending=false;
+  for(let i=0;i<cards.length;i++){
+    if(cards[i].type!=="tile"){pending=false;continue;}
+    if(pending && cards[i].grid_options.columns===12){
+      let j=i+1;
+      while(cards[j]?.type==="tile" && cards[j].grid_options.columns===12)j++;
+      if(cards[j]?.type==="tile")cards.splice(i,0,cards.splice(j,1)[0]);
+    }
+    pending=cards[i].grid_options.columns===6 && !pending;
+  }
+}
 function section(title,icon,cards,span=1) {
   const content=cards.filter(Boolean);
   if(!content.length) return null;
@@ -241,7 +254,7 @@ function byRoom(items,icon){
 }
 const history = (title, items, rename=label) => items.length ? {type:"history-graph",title,hours_to_show:24,
   entities:items.slice(0,5).map(e=>({entity:e.id,name:rename(e)})),grid_options:{columns:12,rows:"auto"}} : null;
-const message = content => ({type:"markdown",content});
+const message = content => ({type:"markdown",content,grid_options:{columns:12,rows:"auto"}});
 function compact(items) {
   return {type:"grid",columns:Math.max(2,Math.min(3,items.length)),square:false,
     grid_options:{columns:"full",rows:"auto"},cards:items.map(([e,name,options])=>{
@@ -309,14 +322,21 @@ export function generateDashboard(config={},hass={}) {
   const aqi=get("aqi",all.filter(e=>sensor(e)&&(e.kind==="air_quality_index"||/\baqi\b/.test(e.signal))));
   const outsideHumidity=get("outdoor_humidity",all.filter(e=>sensor(e)&&e.kind==="humidity"&&
     /\b(outside|outdoor|weather)\b/.test(e.signal)));
+  // Reuse the same visual cues wherever a reading appears.
+  const roles=new Map([[stateOfCharge,"home-battery"],[roof,"solar-power"],[meter,"transmission-tower"],
+    [vehicleBattery,"car-electric"],[charger,"ev-station"]].filter(([e])=>e));
+  const airIcons={temperature:"thermometer",humidity:"water-percent",carbon_dioxide:"molecule-co2",
+    pm25:"blur",pm10:"blur",volatile_organic_compounds:"air-filter",air_quality_index:"air-filter",
+    atmospheric_pressure:"gauge"};
+  const comfortName=e=>match(e,/\bventilation\b/)?(e.domain==="fan"?"Fan":"Ventilation"):label(e);
   const stats=[
     [weather,"Outside",weather?.attrs.temperature!=null ? {state_content:["temperature"],color:"green"}:{}],
     [outsideHumidity,"Humidity",{color:"blue"}],[aqi,"AQI",{color:"amber",icon:"mdi:air-filter"}],
     [indoor("temperature"),"Indoor",{color:"amber"}],[indoor("humidity"),"Humidity",{color:"blue"}],
     [indoor("carbon_dioxide"),"CO₂",{color:"green"}],
-    [stateOfCharge,"Battery",{color:"green",icon:"mdi:home-battery"}],[roof,"Solar",{color:"amber",icon:"mdi:solar-power"}],
-    [meter,"Grid",{icon:"mdi:transmission-tower"}],[vehicleBattery,"Car",{icon:"mdi:car-electric"}],
-    [charger,"Wallbox",{icon:"mdi:ev-station"}],[covers.find(e=>e.kind==="garage"),"Garage"]
+    [stateOfCharge,"Battery"],[roof,"Solar"],
+    [meter,"Grid"],[vehicleBattery,"Car"],
+    [charger,"Wallbox"],[covers.find(e=>e.kind==="garage"),"Garage"]
   ].filter(([e])=>e);
   const ordered=items=>[...items].sort((a,b)=>Number(b.priority)-Number(a.priority)||
     Number(b.reporting)-Number(a.reporting)||Number(!!b.floor)-Number(!!a.floor)||
@@ -340,10 +360,10 @@ export function generateDashboard(config={},hass={}) {
       return (r?.area_id || hass.devices?.[r?.device_id]?.area_id)===lead.areaId;
     });
     roomCards.push({type:"area",area:lead.areaId,display_type:"compact",alert_classes:["moisture","smoke"],
-      sensor_classes:[],exclude_entities:excluded,features:[{type:"area-controls",controls:["light"]}],
-      grid_options:{columns:12,rows:"auto"}});
+      sensor_classes:[],exclude_entities:excluded,features:[{type:"area-controls",controls:["light"]}]});
   }
   if(!roomCards.length)roomCards.push(...ordered(lights).slice(0,6).map(e=>tile(e)));
+  for(const card of roomCards)card.grid_options={columns:6,rows:2};
   const result={title:config.title||"Autohome",views:[]};
   const add=(path,sections,badges=[])=>{
     const [,title,icon]=views.find(v=>v[0]===path);
@@ -381,7 +401,7 @@ export function generateDashboard(config={},hass={}) {
   add("overview",[
     headline, section("Favorites","star-outline",cards(favorites)),
     section(highlights.length?"Comfort":"Status","home-thermometer",[
-      ...highlights.map(e=>tile(e,thermal.includes(e)?thermalName(e):match(e,/\bventilation\b/)?"Ventilation":label(e),
+      ...highlights.map(e=>tile(e,thermal.includes(e)?thermalName(e):comfortName(e),
         e.attrs.fan_mode && match(e,/\bventilation\b/)?{state_content:["state","fan_mode"]}:{})),coverage(),fold("Active equipment faults",faults,"on")]),
     section("Rooms","lightbulb-group",roomCards.slice(0,8)),
     !headline && !lights.length && !controls.length && !favorites.length ?
@@ -396,7 +416,7 @@ export function generateDashboard(config={},hass={}) {
   ]);
   const mainPower=distinct([meter,roof,charger,...power.filter(e=>e.priority)].filter(Boolean));
   const packs=group(storage,e=>e.deviceId||e.id).map(g=>get("battery",g,e=>/\bextra\b/.test(e.signal)?-5:/\bhost\b/.test(e.signal)?0:4));
-  const totals=distinct([stateOfCharge,...packs].filter(Boolean));
+  const totals=distinct([stateOfCharge,...packs.sort((a,b)=>compare(label(a),label(b)))].filter(Boolean));
   const packTiles=totals.slice(0,8).map(e=>tile(e,e===stateOfCharge&&storage.length>1?"House battery":label(e).replace(/ Battery (\d+)/i," $1"),
     {icon:"mdi:home-battery",features:[{type:"trend-graph",hours_to_show:24}]}));
   const namePower=e=>e===meter?"Grid":e===roof?"Solar":e===charger?"Wallbox":label(e);
@@ -413,7 +433,7 @@ export function generateDashboard(config={},hass={}) {
     const name=(g[0].deviceName||"Vehicle & charging").replace(/\s*\(ID:.*?\)/i,"");
     const focus=distinct([vehicleBattery,charger,...g.filter(e=>/\b(session|energy charged|charging duration|output power)\b/.test(e.signal)),...g.filter(e=>/\b(range|charge limit|charging state|status|session|locked|energy charged|duration)\b/.test(e.signal)),...g].filter(e=>g.includes(e)&&!match(e,/\b(rated output power|bluetooth name|serial number|mac address)\b/))).slice(0,8);
     const graph=g.includes(charger)?history("Charging · 24 h",[charger],namePower):null;
-    return section(name,"car-electric",[
+    return section(name,g.includes(charger)||/charger|wallbox/i.test(name)?"ev-station":"car-electric",[
       fold("readings offline",g,"offline"),
       ...focus.map(e=>tile(e,(label(e).replace(name,"").trim()||label(e)).replace(/Charging Duration \(s\)/i,"Duration").replace(/Last Session /i,"Last "),{visibility:[online(e)]})),
       graph,fold("Other live readings",g.filter(e=>!focus.includes(e)),"available")
@@ -423,11 +443,11 @@ export function generateDashboard(config={},hass={}) {
   const readings=group(ordered(assigned),e=>e.areaId).flatMap(g=>group(g,e=>e.kind).map(set=>set[0]));
   const liveRooms=readings.filter(e=>e.reporting);
   add("climate",[
-    section("Comfort","home-thermometer",comfort.map(e=>tile(e,match(e,/\bventilation\b/)?(e.domain==="fan"?"Fan":"Ventilation"):label(e),
+    section("Comfort","home-thermometer",comfort.map(e=>tile(e,comfortName(e),
       e.domain==="climate" && e.attrs.fan_modes?.length ? {features:[{type:"climate-fan-modes",fan_modes:e.attrs.fan_modes,style:"dropdown"}],grid_options:{columns:12,rows:"auto"}}:{}))),
     section("Heating","water-thermometer",[...thermal.map(e=>tile(e,thermalName(e))),history("Hot water · 24 h",thermal.filter(e=>e.kind==="temperature"),thermalName)]),
     section("Rooms","thermometer",[
-      ...liveRooms.slice(0,16).map(e=>tile(e,e.room,{icon:({temperature:"mdi:thermometer",humidity:"mdi:water-percent"})[e.kind]||e.attrs.icon})),
+      ...liveRooms.slice(0,16).map(e=>tile(e,e.room)),
       fold("Other sensors",rooms.filter(e=>!liveRooms.slice(0,16).includes(e))) ]),
     section("Weather","weather-partly-cloudy",domain("weather").map(e=>tile(e,undefined,e.attrs.temperature!=null?{state_content:["state","temperature"]}:{})))
   ]);
@@ -442,8 +462,8 @@ export function generateDashboard(config={},hass={}) {
       ...(section("Doors & windows","door",cards(openings))?.cards||[])
     ]),
     section("Cameras","cctv",cameras.map(e=>config.camera_previews===true ?
-      {type:"picture-entity",entity:e.id,camera_view:"auto",tap_action:more}:tile(e))),
-    section("Smoke & water","shield-alert",[coverage(),...cards(detectors,12)]),
+      {type:"picture-entity",entity:e.id,camera_view:"auto",tap_action:more,grid_options:{columns:12,rows:"auto"}}:tile(e))),
+    section("Safety detectors","shield-alert",[coverage(),...cards(detectors,12)]),
     section("Presence & motion","motion-sensor",cards([...domain("person"),...motion]))
   ]);
   const tracked=all.filter(e=>!e.diagnostic && oneOf(e.domain,"light lock alarm_control_panel switch cover climate fan vacuum sensor binary_sensor camera water_heater humidifier"));
@@ -488,6 +508,13 @@ export function generateDashboard(config={},hass={}) {
     if(card.type==="history-graph")card.autohome_zoom=true;
     if(card.type!=="tile")return card;
     const entity=byId.get(card.entity);
+    const role=roles.get(entity);
+    if(role)card.icon="mdi:"+role;
+    else if(air(entity))card.icon ??= entity.attrs.icon || "mdi:"+airIcons[entity.kind];
+    if(entity===roof)card.color="amber";
+    if(storage.includes(entity))card.color="green";
+    if(entity.kind==="humidity" && sensor(entity))card.color="blue";
+    if(entity.accessory)card.icon="mdi:usb-port";
     const target=targets.get(card.entity);
     if(overview && target){
       card.icon_tap_action={action:"navigate",navigation_path:"/"+base+"/"+target};
@@ -495,6 +522,7 @@ export function generateDashboard(config={},hass={}) {
       card.icon_tap_action={action:"navigate",navigation_path:"/config/devices/device/"+entity.deviceId};
     }
     if(contacts.has(entity)){
+      if(card.grid_options)card.grid_options.columns=contacts.get(entity).length>22?12:6;
       card.name=contacts.get(entity);
       card.color="red";
     }
@@ -502,7 +530,10 @@ export function generateDashboard(config={},hass={}) {
     return card;
   }
   for(const view of result.views){
-    for(const section of view.sections)section.cards=section.cards.map(card=>interactive(card,view.path));
+    for(const section of view.sections){
+      section.cards=section.cards.map(card=>interactive(card,view.path));
+      if(view.path!=="overview")pairTiles(section.cards);
+    }
   }
   return result;
 }

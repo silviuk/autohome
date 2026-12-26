@@ -4,6 +4,7 @@ globalThis.customElements=new Map();
 customElements.define=customElements.set;
 export const {generateDashboard,Autohome}=await import("../dist/autohome.js");
 export function fromAudit(a) {
+  if(a.states)return a;
   const states={};
   for(const [id,e] of Object.entries(a.entities)){
     if(!e.status)continue;

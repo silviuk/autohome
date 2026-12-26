@@ -79,6 +79,8 @@ test("new lights, brightness, moving areas, renaming and removal",()=>{
   const area=overview(d).find(c=>c.type==="area");
   assert.deepEqual(area.exclude_entities,["light.ignored"]);
   assert.deepEqual(area.features[0].controls,["light"]);
+  assert.deepEqual(lamp.grid_options,{columns:6,rows:2});
+  assert.deepEqual(area.grid_options,lamp.grid_options);
   assert.ok(!overview(generate({area_controls:false},h)).some(c=>c.type==="area"));
   h.entities["light.lamp"].area_id="kitchen";
   h.areas.kitchen.name="Cuisine";
@@ -270,5 +272,29 @@ test("overview routes, graph targets, and per-door warning rules",()=>{
   assert.equal(flatten(find(d,"security")).find(c=>c.entity==="lock.entry").color,"grey");
   const hidden=generate({...cfg,hide_views:["energy"]},h);
   assert.equal(overview(hidden).find(c=>c.name==="Battery").icon_tap_action.action,"more-info");
+  verify(d,h);
+});
+
+test("shared icons, distinct ventilation controls and compact detail rows",()=>{
+  const h=house();
+  h.add("sensor.solar_power","power");
+  h.add("sensor.grid_power","power");
+  h.add("sensor.wallbox_power","power");
+  h.add("climate.ventilation");
+  h.add("fan.ventilation");
+  for(const name of ["Alpha","Bravo with a very long name","Charlie"])
+    h.add("light."+name.split(" ")[0].toLowerCase(),null,{area_id:"office"},{friendly_name:name});
+  const d=generate({},h);
+  for(const [entity,icon] of [["sensor.solar_power","mdi:solar-power"],["sensor.grid_power","mdi:transmission-tower"],["sensor.wallbox_power","mdi:ev-station"]]){
+    const tiles=d.views.flatMap(flatten).filter(c=>c.entity===entity);
+    assert.ok(tiles.length>=2 && tiles.every(c=>c.icon===icon));
+  }
+  for(const tab of ["overview","climate"]){
+    const tiles=flatten(find(d,tab));
+    assert.equal(tiles.find(c=>c.entity==="climate.ventilation").name,"Ventilation");
+    assert.equal(tiles.find(c=>c.entity==="fan.ventilation").name,"Fan");
+  }
+  const lights=flatten(find(d,"lights")).filter(c=>c.type==="tile");
+  assert.deepEqual(lights.map(c=>c.grid_options.columns),[6,6,12]);
   verify(d,h);
 });

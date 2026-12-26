@@ -5,7 +5,7 @@ A Home Assistant dashboard that automatically organizes your devices by room and
 ## Try it locally
 
 1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.2.1` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.2.2` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
 3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 
@@ -34,6 +34,8 @@ In Home Assistant Marketplace or HACS, open Custom repositories and, add `https:
 | Maintenance | Unavailable entities, unknown key states, faults, battery thresholds, vacuums and updates |
 
 Overview always exists. Other tabs appear only when relevant entities are found. Entity states and conditional cards update live. **Reload the dashboard after adding, removing, moving, renaming or labelling devices** so the strategy rebuilds the layout. There is no background job. A removed detector disappears on rebuild. An unavailable registered detector can still warn. The dashboard cannot establish that devices are safe or replace independent alarms.
+
+Room shortcuts on Overview use two equal columns, including rooms with several lights. Detail tabs pair short tiles within each group. Long labels, dropdowns, graphs and expandable lists get extra space. The same energy readings use matching icons across tabs. Lights, locks and door contacts keep their native state icons.
 
 ### Day-to-day setup
 
