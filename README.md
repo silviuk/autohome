@@ -5,7 +5,7 @@ A Home Assistant dashboard that automatically organizes your devices by room and
 ## Try it locally
 
 1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.1.2` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.2.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
 3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 
@@ -39,7 +39,25 @@ Overview always exists. Other tabs appear only when relevant entities are found.
 
 Assign devices to areas and areas to floors. An entity area overrides the device area. Unassigned devices still appear in applicable detail views. Hidden, disabled and configuration entities are skipped. The strategy reads the registries and states supplied to the current browser. No administrative API calls are required.
 
-Tap a tile for details. Individual light icons toggle lights and dimmable lights get sliders. For several lights in a room, Overview can show a native area control. This operates multiple lights. Review the membership of existing light groups, which may include additional devices. Set `area_controls: false` for single-light shortcuts instead. Locks, garage doors and switches open details. Camera previews are off by default. Display filters do not change Home Assistant permissions.
+## Navigation and door contacts
+
+On Overview, tap a tile icon to open its matching view. Battery, Solar and Grid open Energy. Car and Wallbox open Car. Door and garage icons open Security. Room lights open Lights, where individual light icons toggle the lights. Tap the reading for entity details. Tap a trend or history chart for a larger 24-hour view. Close it with × or Escape. Device icons on detail pages open device settings for administrators when available.
+
+The strategy detects the dashboard URL. Set `dashboard_path` to the dashboard slug if you use a custom path. Configure a mechanical lock and its physical contact under the strategy as shown below.
+
+```yaml
+strategy:
+  type: custom:autohome
+  doors:
+    lock.entry:
+      name: Entry door
+      contact: binary_sensor.entry_contact
+      warn_unlocked: false
+```
+
+The contact tile shows the physical door state and highlights an open door. The lock stays available in Security. Unlocked warnings default to enabled for each lock. Jammed locks always show a warning.
+
+Dimmable lights get sliders. For several lights in a room, Overview can show a native area control. This operates multiple lights. Review the membership of existing light groups, which may include additional devices. Set `area_controls: false` for single-light shortcuts instead. Locks, garage doors and switches open details. Camera previews are off by default. Display filters do not change Home Assistant permissions.
 
 ### Fine-tune discovery without editing code
 

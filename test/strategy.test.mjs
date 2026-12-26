@@ -211,7 +211,7 @@ test("an off AC shows its actual state and wallbox mirrors share one history gra
   const d=generate({},h);
   const ac=overview(d).find(c=>c.entity==="climate.ac");
   assert.ok(ac && (!ac.state_content || ac.state_content.includes("state")));
-  assert.equal(flatten(find(d,"car")).filter(c=>c.type==="history-graph").length,1);
+  assert.equal(flatten(find(d,"car")).filter(c=>c.source==="history-graph").length,1);
 });
 test("floor grouping preserves every light and puts motion alongside access",()=>{
   const h=house();
@@ -238,4 +238,28 @@ test("identically named USB outputs stay distinct across state changes",()=>{
   assert.deepEqual(names(),["USB switch 1","USB switch 2"]);
   h.states["light.usb_switch"].state="unavailable";
   assert.deepEqual(names(),["USB switch 1","USB switch 2"]);
+});
+test("overview routes, graph targets, and per-door warning rules",()=>{
+  const h=house();
+  h.add("sensor.home_battery_soc","battery",{device_id:"hub"},{unit_of_measurement:"%"});
+  h.add("sensor.grid_power","power",{},{unit_of_measurement:"W"});
+  h.add("lock.entry",null,{},{},"unlocked");
+  h.add("lock.garage");
+  h.add("binary_sensor.contact","door");
+  h.add("light.office",null,{area_id:"office"});
+  const cfg={dashboard_path:"/house",doors:{"lock.entry":{warn_unlocked:false,contact:"binary_sensor.contact",name:"Entry"}}};
+  const d=generate(cfg,h);
+  const items=overview(d);
+  const battery=items.find(c=>c.name==="Battery");
+  assert.equal(battery.source,"tile");
+  assert.equal(battery.icon_tap_action.navigation_path,"/house/energy");
+  assert.equal(battery.tap_action.action,"more-info");
+  assert.equal(items.find(c=>c.name==="Entry").icon_tap_action.navigation_path,"/house/security");
+  assert.equal(items.find(c=>c.entity==="light.office").icon_tap_action.navigation_path,"/house/lights");
+  assert.equal(d.views[0].badges.find(c=>c.entity==="lock.entry").visibility[0].state,"jammed");
+  assert.ok(d.views[0].badges.find(c=>c.entity==="lock.garage").visibility[0].state.includes("unlocked"));
+  assert.equal(flatten(find(d,"security")).find(c=>c.entity==="lock.entry").color,"grey");
+  const hidden=generate({...cfg,hide_views:["energy"]},h);
+  assert.equal(overview(hidden).find(c=>c.name==="Battery").icon_tap_action.action,"more-info");
+  verify(d,h);
 });

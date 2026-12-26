@@ -1,4 +1,4 @@
-// Autohome · 1.1.2 · standalone Home Assistant dashboard strategy
+// Autohome · 1.2.0 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -62,6 +62,74 @@ function inventory(config,hass) {
   return result.sort((a,b)=>Number(b.priority)-Number(a.priority) ||
     compare(a.floor,b.floor) || compare(a.room,b.room) || compare(a.name,b.name) || compare(a.id,b.id));
 }
+// Keep native HA controls and history rendering, including units, locale and theme.
+class AutohomeGraph extends HTMLElement {
+  constructor(){
+    super();
+    const root=this.attachShadow({mode:"open"});
+    root.innerHTML=`<style>
+      :host{display:block;min-width:0;height:100%}
+      .preview{position:relative;height:100%}
+      .preview>button{position:absolute;inset:0;width:100%;border:0;background:transparent;cursor:zoom-in;border-radius:var(--ha-card-border-radius,12px)}
+      dialog{box-sizing:border-box;width:min(95vw,1200px);max-width:95vw;max-height:92dvh;background:var(--card-background-color,#fff);color:var(--primary-text-color);border:0;border-radius:16px;padding:16px}
+      dialog::backdrop{background:#0008}
+      header{display:flex;align-items:center;justify-content:space-between;font-size:1.15rem;margin-bottom:8px}
+      header button{border:0;background:none;color:inherit;font-size:24px;width:42px;height:42px;cursor:pointer}
+    </style><div class="preview"></div>
+      <dialog aria-labelledby="graph-title"><header><strong id="graph-title"></strong><button aria-label="Close">×</button></header><div class="chart"></div></dialog>`;
+    this.preview=root.querySelector(".preview");
+    this.dialog=root.querySelector("dialog");
+    root.querySelector("header button").onclick=()=>this.dialog.close();
+    this.dialog.onclose=()=>{
+      root.querySelector(".chart").replaceChildren();
+      this.expanded=null;
+    };
+    this.dialog.onclick=event=>{if(event.target===this.dialog)this.dialog.close();};
+  }
+  setConfig(config){
+    this.config=config;
+    this.dialog.close();
+    this.build(config);
+  }
+  async build(config){
+    const helpers=await window.loadCardHelpers();
+    if(config!==this.config)return;
+    this.helpers=helpers;
+    const {source,grid_options,visibility,...native}=config;
+    this.card=helpers.createCardElement({...native,type:source});
+    if(this.current)this.card.hass=this.current;
+    this.preview.replaceChildren(this.card);
+    const button=document.createElement("button");
+    button.setAttribute("aria-label","Expand 24-hour history for "+(config.title || config.name || config.entity));
+    button.onclick=()=>this.open();
+    if(source==="tile"){
+      // HA's trend feature disables pointer events. Overlay only the chart row.
+      button.style.top="auto";
+      button.style.height="min(42%, var(--feature-height, 40px))";
+      button.style.borderRadius="0 0 12px 12px";
+    }
+    this.preview.append(button);
+  }
+  open(){
+    if(this.dialog.open)return;
+    const c=this.config;
+    const title=c.title || c.name || this.current.states[c.entity]?.attributes.friendly_name || c.entity;
+    this.shadowRoot.querySelector("strong").textContent=title;
+    this.dialog.showModal();
+    this.expanded=this.helpers.createCardElement({type:"history-graph",hours_to_show:c.hours_to_show||24,
+      entities:c.entities || [{entity:c.entity,name:title}]});
+    this.expanded.hass=this.current;
+    this.shadowRoot.querySelector(".chart").replaceChildren(this.expanded);
+  }
+  disconnectedCallback(){this.dialog.close();}
+  set hass(value){
+    this.current=value;
+    if(this.card)this.card.hass=value;
+    if(this.expanded)this.expanded.hass=value;
+  }
+}
+if(!customElements.get("autohome-graph"))customElements.define("autohome-graph",AutohomeGraph);
+
 function tile(e, name, extra={}) {
   const dim = light(e) && array(e.attrs.supported_color_modes).some(m=>!["onoff","unknown"].includes(m));
   return {type:"tile",entity:e.id,...(name ? {name} : {}),
@@ -323,8 +391,18 @@ export function generateDashboard(config={},hass={}) {
     result.views.push({type:"sections",title,path,icon:"mdi:"+icon,max_columns:4,dense_section_placement:true,
       header:{layout:"responsive",badges_position:"bottom",badges_wrap:"wrap"},badges,sections:populated});
   };
+  const doorRules=config.doors || {};
+  const contacts=new Map();
+  for(const lock of locks){
+    const rule=doorRules[lock.id];
+    const contact=openings.find(e=>e.id===rule?.contact && e.kind!=="lock");
+    if(contact)contacts.set(contact,rule.name || label(contact));
+  }
   const badges=locks.map(e=>({type:"entity",entity:e.id,show_name:true,tap_action:more,
-    visibility:[{condition:"state",entity:e.id,state:"unlocked"}]}));
+    visibility:[{condition:"state",entity:e.id,state:doorRules[e.id]?.warn_unlocked===false ? "jammed" : ["unlocked","jammed"]}]}));
+  for(const [contact,name] of contacts){
+    stats.push([contact,name,{color:"red"}]);
+  }
   const statRows=[];
   for(let i=0;i<stats.length;i+=3)statRows.push(compact(stats.slice(i,i+3)));
   const headline=section(null,null,[...immediate(),...statRows],2);
@@ -417,9 +495,54 @@ export function generateDashboard(config={},hass={}) {
     section("Service","tools",[...cards(domain("vacuum")),...service.slice(0,6).map(e=>tile(e,label(e).replace(/ lifespan$/i,""))),fold("Other service readings",service.slice(6))]),
     section("Updates","update",[fold("Available updates",updates,"on")])
   ]);
+  const targets=new Map();
+  const link=(path,items)=>{
+    if(result.views.some(view=>view.path===path)){
+      for(const item of items)targets.set(item.id,path);
+    }
+  };
+  link("maintenance",[...batteries,...batteryWarnings,...service,...updates,...domain("vacuum")]);
+  link("climate",[...rooms,...comfort,...thermal,...domain("weather"),outsideHumidity,aqi].filter(Boolean));
+  link("energy",[...storage,...power,...usage]);
+  link("lights",[...lights,...outlets]);
+  link("security",[...locks,...openings,...covers,...cameras,...motion,...domain("person")]);
+  link("alarms",[...detectors,...faults,...alarms]);
+  link("car",ev);
+  const base=(config.dashboard_path || window.location?.pathname.split("/")[1] || "autohome").replace(/^\/+|\/+$/g,"");
+  const byId=new Map(all.map(e=>[e.id,e]));
+  function interactive(card,view){
+    if(card.cards)card.cards=card.cards.map(child=>interactive(child,view));
+    const overview=view==="overview";
+    if(card.type==="area" && overview && result.views.some(v=>v.path==="lights")){
+      card.tap_action={action:"navigate",navigation_path:"/"+base+"/lights"};
+    }
+    if(card.type==="history-graph")return {...card,type:"custom:autohome-graph",source:"history-graph"};
+    if(card.type!=="tile")return card;
+    const entity=byId.get(card.entity);
+    const target=targets.get(card.entity);
+    if(overview && target){
+      card.icon_tap_action={action:"navigate",navigation_path:"/"+base+"/"+target};
+    }else if(!light(entity) && entity.deviceId && hass.user?.is_admin){
+      card.icon_tap_action={action:"navigate",navigation_path:"/config/devices/device/"+entity.deviceId};
+    }
+    if(contacts.has(entity)){
+      card.name=contacts.get(entity);
+      card.color="red";
+    }
+    if(doorRules[entity.id]?.warn_unlocked===false)card.color="grey";
+    if(overview && sensor(entity) && (unit(entity) || entity.attrs.state_class) && !card.features){
+      card.features=[{type:"trend-graph",hours_to_show:24}];
+    }
+    if(card.features?.some(feature=>feature.type==="trend-graph")){
+      return {...card,type:"custom:autohome-graph",source:"tile"};
+    }
+    return card;
+  }
+  for(const view of result.views){
+    for(const section of view.sections)section.cards=section.cards.map(card=>interactive(card,view.path));
+  }
   return result;
 }
-
 export class Autohome extends HTMLElement {
   static generate(config,hass) {return generateDashboard(config,hass);}
   static getCreateSuggestions(){return {title:"Autohome",icon:"mdi:home-variant-outline"};}
