@@ -211,7 +211,7 @@ test("an off AC shows its actual state and wallbox mirrors share one history gra
   const d=generate({},h);
   const ac=overview(d).find(c=>c.entity==="climate.ac");
   assert.ok(ac && (!ac.state_content || ac.state_content.includes("state")));
-  assert.equal(flatten(find(d,"car")).filter(c=>c.source==="history-graph").length,1);
+  assert.equal(flatten(find(d,"car")).filter(c=>c.type==="history-graph").length,1);
 });
 test("floor grouping preserves every light and puts motion alongside access",()=>{
   const h=house();
@@ -243,6 +243,7 @@ test("overview routes, graph targets, and per-door warning rules",()=>{
   const h=house();
   h.add("sensor.home_battery_soc","battery",{device_id:"hub"},{unit_of_measurement:"%"});
   h.add("sensor.grid_power","power",{},{unit_of_measurement:"W"});
+  h.add("cover.garage","garage");
   h.add("lock.entry",null,{},{},"unlocked");
   h.add("lock.garage");
   h.add("binary_sensor.contact","door");
@@ -250,8 +251,16 @@ test("overview routes, graph targets, and per-door warning rules",()=>{
   const cfg={dashboard_path:"/house",doors:{"lock.entry":{warn_unlocked:false,contact:"binary_sensor.contact",name:"Entry"}}};
   const d=generate(cfg,h);
   const items=overview(d);
+  const rows=d.views[0].sections[0].cards.filter(c=>c.type==="grid");
+  assert.deepEqual(rows.map(c=>c.columns),[2,2]);
+  assert.deepEqual(rows.at(-1).cards.map(c=>c.name),["Garage","Entry"]);
   const battery=items.find(c=>c.name==="Battery");
-  assert.equal(battery.source,"tile");
+  assert.equal(battery.type,"tile");
+  assert.equal(battery.features,undefined);
+  const energy=flatten(find(d,"energy"));
+  assert.ok(energy.some(c=>c.type==="tile" && c.entity===battery.entity && c.features?.[0].type==="trend-graph"));
+  assert.ok(energy.some(c=>c.type==="history-graph" && c.autohome_zoom));
+  assert.ok(!JSON.stringify(d).includes("custom:autohome-graph"));
   assert.equal(battery.icon_tap_action.navigation_path,"/house/energy");
   assert.equal(battery.tap_action.action,"more-info");
   assert.equal(items.find(c=>c.name==="Entry").icon_tap_action.navigation_path,"/house/security");

@@ -1,4 +1,4 @@
-// Autohome · 1.2.0 · standalone Home Assistant dashboard strategy
+// Autohome · 1.2.1 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -62,73 +62,35 @@ function inventory(config,hass) {
   return result.sort((a,b)=>Number(b.priority)-Number(a.priority) ||
     compare(a.floor,b.floor) || compare(a.room,b.room) || compare(a.name,b.name) || compare(a.id,b.id));
 }
-// Keep native HA controls and history rendering, including units, locale and theme.
-class AutohomeGraph extends HTMLElement {
-  constructor(){
-    super();
-    const root=this.attachShadow({mode:"open"});
-    root.innerHTML=`<style>
-      :host{display:block;min-width:0;height:100%}
-      .preview{position:relative;height:100%}
-      .preview>button{position:absolute;inset:0;width:100%;border:0;background:transparent;cursor:zoom-in;border-radius:var(--ha-card-border-radius,12px)}
-      dialog{box-sizing:border-box;width:min(95vw,1200px);max-width:95vw;max-height:92dvh;background:var(--card-background-color,#fff);color:var(--primary-text-color);border:0;border-radius:16px;padding:16px}
-      dialog::backdrop{background:#0008}
-      header{display:flex;align-items:center;justify-content:space-between;font-size:1.15rem;margin-bottom:8px}
-      header button{border:0;background:none;color:inherit;font-size:24px;width:42px;height:42px;cursor:pointer}
-    </style><div class="preview"></div>
-      <dialog aria-labelledby="graph-title"><header><strong id="graph-title"></strong><button aria-label="Close">×</button></header><div class="chart"></div></dialog>`;
-    this.preview=root.querySelector(".preview");
-    this.dialog=root.querySelector("dialog");
-    root.querySelector("header button").onclick=()=>this.dialog.close();
-    this.dialog.onclose=()=>{
-      root.querySelector(".chart").replaceChildren();
-      this.expanded=null;
-    };
-    this.dialog.onclick=event=>{if(event.target===this.dialog)this.dialog.close();};
-  }
-  setConfig(config){
-    this.config=config;
-    this.dialog.close();
-    this.build(config);
-  }
-  async build(config){
-    const helpers=await window.loadCardHelpers();
-    if(config!==this.config)return;
-    this.helpers=helpers;
-    const {source,grid_options,visibility,...native}=config;
-    this.card=helpers.createCardElement({...native,type:source});
-    if(this.current)this.card.hass=this.current;
-    this.preview.replaceChildren(this.card);
-    const button=document.createElement("button");
-    button.setAttribute("aria-label","Expand 24-hour history for "+(config.title || config.name || config.entity));
-    button.onclick=()=>this.open();
-    if(source==="tile"){
-      // HA's trend feature disables pointer events. Overlay only the chart row.
-      button.style.top="auto";
-      button.style.height="min(42%, var(--feature-height, 40px))";
-      button.style.borderRadius="0 0 12px 12px";
-    }
-    this.preview.append(button);
-  }
-  open(){
-    if(this.dialog.open)return;
-    const c=this.config;
-    const title=c.title || c.name || this.current.states[c.entity]?.attributes.friendly_name || c.entity;
-    this.shadowRoot.querySelector("strong").textContent=title;
-    this.dialog.showModal();
-    this.expanded=this.helpers.createCardElement({type:"history-graph",hours_to_show:c.hours_to_show||24,
-      entities:c.entities || [{entity:c.entity,name:title}]});
-    this.expanded.hass=this.current;
-    this.shadowRoot.querySelector(".chart").replaceChildren(this.expanded);
-  }
-  disconnectedCallback(){this.dialog.close();}
-  set hass(value){
-    this.current=value;
-    if(this.card)this.card.hass=value;
-    if(this.expanded)this.expanded.hass=value;
-  }
+// Zoom is optional. The dashboard renders all charts as ordinary HA cards.
+function enableZoom() {
+  if (!window.addEventListener || window.autohomeZoom) return;
+  window.autohomeZoom = new Set();
+  window.addEventListener("click", event => {
+    if (!window.autohomeZoom.has(window.location.pathname.split("/")[1])) return;
+    const path = event.composedPath();
+    if (path.some(el => ["button","a","dialog","ha-icon-button"].includes(el.localName))) return;
+    const chart = path.find(el => el.localName === "hui-history-graph-card");
+    const config = chart?.config ?? chart?._config;
+    if (!config?.autohome_zoom || !chart.hass) return;
+    const dialog = document.createElement("dialog");
+    dialog.style.cssText = "width:min(92vw,1200px);max-width:92vw;max-height:90dvh;background:var(--card-background-color);color:var(--primary-text-color);border:0;border-radius:16px";
+    dialog.setAttribute("aria-label",config.title);
+    const close = document.createElement("button");
+    close.textContent = "�";
+    close.setAttribute("aria-label","Close");
+    close.style.cssText = "display:block;margin-left:auto;background:none;color:inherit;border:0;font-size:24px;width:44px;height:44px;cursor:pointer";
+    close.onclick = () => dialog.close();
+    const expanded = document.createElement(chart.localName);
+    expanded.setConfig({...config,autohome_zoom:false});
+    expanded.hass = chart.hass;
+    dialog.append(close,expanded);
+    dialog.onclose = () => dialog.remove();
+    dialog.onclick = e => {if(e.target === dialog)dialog.close();};
+    document.body.append(dialog);
+    dialog.showModal();
+  },true);
 }
-if(!customElements.get("autohome-graph"))customElements.define("autohome-graph",AutohomeGraph);
 
 function tile(e, name, extra={}) {
   const dim = light(e) && array(e.attrs.supported_color_modes).some(m=>!["onoff","unknown"].includes(m));
@@ -281,7 +243,7 @@ const history = (title, items, rename=label) => items.length ? {type:"history-gr
   entities:items.slice(0,5).map(e=>({entity:e.id,name:rename(e)})),grid_options:{columns:12,rows:"auto"}} : null;
 const message = content => ({type:"markdown",content});
 function compact(items) {
-  return {type:"grid",columns:Math.min(3,items.length),square:false,
+  return {type:"grid",columns:Math.max(2,Math.min(3,items.length)),square:false,
     grid_options:{columns:"full",rows:"auto"},cards:items.map(([e,name,options])=>{
       const c=tile(e,name,options);
       delete c.grid_options;
@@ -404,7 +366,12 @@ export function generateDashboard(config={},hass={}) {
     stats.push([contact,name,{color:"red"}]);
   }
   const statRows=[];
-  for(let i=0;i<stats.length;i+=3)statRows.push(compact(stats.slice(i,i+3)));
+  for(let i=0;i<stats.length;){
+    // Split the last four tiles into pairs so the final tile never spans a row.
+    const count=stats.length-i===4?2:3;
+    statRows.push(compact(stats.slice(i,i+count)));
+    i+=count;
+  }
   const headline=section(null,null,[...immediate(),...statRows],2);
   const favorites=all.filter(e=>array(config.favorites).includes(e.id) && oneOf(e.domain,"sensor binary_sensor light lock climate fan weather switch cover media_player vacuum person"));
   const thermal=all.filter(e=>sensor(e)&&/\b(hot water temperature|heatpump operating state|heat pump operating state)\b/.test(e.signal)&&!match(e,/\b(target|minimum|maximum|setpoint)\b/));
@@ -509,6 +476,8 @@ export function generateDashboard(config={},hass={}) {
   link("alarms",[...detectors,...faults,...alarms]);
   link("car",ev);
   const base=(config.dashboard_path || window.location?.pathname.split("/")[1] || "autohome").replace(/^\/+|\/+$/g,"");
+  enableZoom();
+  window.autohomeZoom?.add(base);
   const byId=new Map(all.map(e=>[e.id,e]));
   function interactive(card,view){
     if(card.cards)card.cards=card.cards.map(child=>interactive(child,view));
@@ -516,7 +485,7 @@ export function generateDashboard(config={},hass={}) {
     if(card.type==="area" && overview && result.views.some(v=>v.path==="lights")){
       card.tap_action={action:"navigate",navigation_path:"/"+base+"/lights"};
     }
-    if(card.type==="history-graph")return {...card,type:"custom:autohome-graph",source:"history-graph"};
+    if(card.type==="history-graph")card.autohome_zoom=true;
     if(card.type!=="tile")return card;
     const entity=byId.get(card.entity);
     const target=targets.get(card.entity);
@@ -530,12 +499,6 @@ export function generateDashboard(config={},hass={}) {
       card.color="red";
     }
     if(doorRules[entity.id]?.warn_unlocked===false)card.color="grey";
-    if(overview && sensor(entity) && (unit(entity) || entity.attrs.state_class) && !card.features){
-      card.features=[{type:"trend-graph",hours_to_show:24}];
-    }
-    if(card.features?.some(feature=>feature.type==="trend-graph")){
-      return {...card,type:"custom:autohome-graph",source:"tile"};
-    }
     return card;
   }
   for(const view of result.views){
