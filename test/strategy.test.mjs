@@ -406,3 +406,13 @@ test("registry changes coalesce, unrelated pages and editors are protected",asyn
     observeRegistry(hass,"demo",false);assert.equal(stopped,5);
   }finally{Object.assign(globalThis,{setTimeout,clearTimeout});delete window.location;delete globalThis.document;}
 });
+test("mobile battery percentages stay in maintenance and ambiguous grid signs stay unset",()=>{
+  const h=house();
+  h.add("sensor.phone_battery_percentage","battery",{platform:"mobile_app"},{unit_of_measurement:"%"},"77");
+  meter(h,"grid_power","grid",300);
+  const d=generate({},h);
+  assert.ok(!overview(d).some(c=>c.name==="Battery"));
+  assert.ok(JSON.stringify(find(d,"maintenance")).includes("sensor.phone_battery_percentage"));
+  assert.ok(!totalsOf(h)?.grid);
+  assert.equal(energyValues(totalsOf(h,{grid_direction:"export"}),h.states)["Grid export"],300);
+});

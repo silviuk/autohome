@@ -1,4 +1,4 @@
-// Autohome · 2.0.0 · standalone Home Assistant dashboard strategy
+// Autohome · 2.0.1 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -101,7 +101,7 @@ function sourceRole(e){
   if(energyRoles.includes(e.override))return e.override;
   if(component.test(s))return;
   const bank=/\b(battery|batteries|storage|powerwall|ess)\b/.test(s)||e.labels.includes("autohome_energy");
-  if(bank && unit(e)==="%" && (e.kind==="battery"||/\b(soc|state of charge|state of capacity|percentage)\b/.test(s)))return "soc";
+  if(bank && e.storage && unit(e)==="%" && (e.kind==="battery"||/\b(soc|state of charge|state of capacity|percentage)\b/.test(s)))return "soc";
   if(bank && kwh[unit(e)]){
     if(/\b(stored|remaining energy|remaining capacity)\b/.test(s))return "stored";
     if(/\bcapacity\b/.test(s)&&!/\b(usable now|remaining|available)\b/.test(s))return "capacity";
@@ -363,6 +363,7 @@ class Discovery extends Panel {
     for(const [v,k] of [["review","Review"],["all","Show all"],["overrides","Overrides"]])
       element(filter,"option",t(k)).value=v;
     filter.setAttribute("aria-label",t("Review"));
+    if(!c.rows.some(r=>r.review))filter.value="all";
     const summary=element(box,"small");
     const results=element(box,"div");results.className="items";
     let count=40;
@@ -446,12 +447,19 @@ function inventory(config,hass) {
       /\b(usb switch|usb port|usb outlet|usb socket|usb charger|switch usb)\b/.test(signal));
     if(override==="car")e.car=true;
     if(energyRoles.includes(override))e.car=false;
-    if(override==="soc" || (!e.car&&/\b(battery|batteries)\b/.test(signal)&&/\b(state of capacity|percentage|soc)\b/.test(signal)))e.storage=true;
+    if(!e.labels.includes("autohome_energy")&&id!==config.prefer?.battery&&
+      (reg.platform==="mobile_app"||/\b(phone|tablet|watch|mobile|laptop|headset|earbuds|remote control)\b/.test(words)))e.storage=false;
+    if(override==="soc")e.storage=true;
     if(override==="primary")e.priority=true;
     if(override==="outlet"){e.accessory=true;e.car=false;}
     if(override==="solar"||override==="grid")e.labels=[...labels,"autohome_"+override];
     result.push(e);
   }
+  // A generic percentage belongs to storage only with evidence from the same device.
+  const banks=new Set(result.filter(e=>e.deviceId&&!e.car&&kwh[unit(e)]&&
+    /\bbattery capacity\b/.test(e.signal)).map(e=>e.deviceId));
+  for(const e of result)if(banks.has(e.deviceId)&&unit(e)==="%"&&!e.car&&
+    /\b(battery percentage|soc|state of capacity)\b/.test(e.signal))e.storage=true;
   return result.sort((a,b)=>Number(b.priority)-Number(a.priority) ||
     compare(a.floor,b.floor) || compare(a.room,b.room) || compare(a.name,b.name) || compare(a.id,b.id));
 }
@@ -888,7 +896,12 @@ export function generateDashboard(config={},hass={}) {
     "Network":"lan","Water & gas":"water","Appliances":"washing-machine","Air purifiers":"air-purifier"};
   add("household",group(ordered(domestic),utility).map(g=>{
     const title=utility(g[0]);
-    return section(title,icons[title],cards(g,6));
+    const items=cards(g,6);
+    for(const card of items)if(card.type==="tile"){
+      card.name=card.name.replace(/[_ ]S\/N[: ].*$/i,"").trim()||card.name;
+      if(card.name.length>13||g.length===1)card.grid_options.columns=12;
+    }
+    return section(title,icons[title],items);
   }));
   const tracked=all.filter(e=>!e.diagnostic && oneOf(e.domain,"light lock alarm_control_panel switch cover climate fan vacuum sensor binary_sensor camera water_heater humidifier"));
   const low=Number.isFinite(config.battery_threshold)?Math.max(1,Math.min(100,config.battery_threshold)):30;
@@ -928,18 +941,27 @@ export function generateDashboard(config={},hass={}) {
         }
       }
     }
+    const reviewed=new Set();
     const rows=visible.map(e=>{
       const role=sourceRole({...e,override:null});
       const auto=sourceNames[role]||utility(e)||used.get(e.id)||e.domain;
+      const needsRole=power.includes(e)&&!e.car&&!component.test(e.signal)&&
+        !selectedIds.includes(e.id)&&!mainPower.includes(e)&&
+        (role||e.storage||e.labels.includes("autohome_grid")||e.labels.includes("autohome_solar"));
+      const unplaced=!used.has(e.id)&&!e.diagnostic&&oneOf(e.domain,"switch fan vacuum media_player valve lawn_mower cover light climate lock");
+      const identity=e.deviceId||e.id;
+      const review=!!(!e.override&&e.reporting&&(needsRole||unplaced)&&!reviewed.has(identity));
+      if(review)reviewed.add(identity);
       return {id:e.id,name:e.name,room:e.room,auto,options:choices(e),
-        review:!e.override&&(!used.has(e.id)||power.includes(e)&&!selectedIds.includes(e.id)&&!mainPower.includes(e))};
+        review};
     });
     const selections=[["Solar",roof],["Grid",meter],["Battery",stateOfCharge],["Battery power",batteryPower],
       ["Wallbox",charger],["Car",vehicleBattery],["Indoor",indoor("temperature")],["Humidity",indoor("humidity")],["Weather",weather]];
-    const selected=selections.filter(([,e])=>e).map(([name,e])=>tile(e,t(name)+" · "+label(e),{grid_options:{columns:12,rows:"auto"}}));
+    const short=e=>label(e).replace(/\s*\(local\)/ig,"").replace(/\b(total|battery) (input|output) power\b/i,"$2").replace(/charge\/discharge power/i,"").trim();
+    const selected=selections.filter(([,e])=>e).map(([name,e])=>tile(e,t(name)+" · "+short(e),{grid_options:{columns:12,rows:"auto"}}));
     const details=Object.entries(plan).flatMap(([name,entries])=>array(entries).map(r=>{
       const e=sources.find(x=>x.id===r.id);
-      return tile(e,t(sourceNames[name])+" · "+label(e),{grid_options:{columns:12,rows:"auto"}});
+      return tile(e,t(sourceNames[name])+" · "+short(e),{grid_options:{columns:12,rows:"auto"}});
     }));
     const pickers=[["temperature","Indoor",rooms.filter(e=>e.kind==="temperature")],
       ["humidity","Humidity",rooms.filter(e=>e.kind==="humidity")],
@@ -948,7 +970,7 @@ export function generateDashboard(config={},hass={}) {
       ["charger","Wallbox",ev.filter(e=>power.includes(e))],["car","Car",ev.filter(e=>e.kind==="battery")]]
       .map(([k,title,list])=>[k,title,list.map(e=>e.id)]);
     add("discovery",[
-      section("Discovery","compass-outline",[{type:"custom:autohome-discovery",key,rows,lang,pickers,grid_options:{columns:12,rows:"auto"}}],2),
+      section("Discovery","compass-outline",[{type:"custom:autohome-discovery",key,rows,lang,pickers,grid_options:{columns:"full",rows:"auto"}}],2),
       section("Overview","home",selected),section("Sources","calculator",details)
     ]);
   }
