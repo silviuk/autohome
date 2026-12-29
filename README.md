@@ -5,7 +5,7 @@ A Home Assistant dashboard that automatically organizes your devices by room and
 ## Try it locally
 
 1. Use a recent Home Assistant frontend with dashboard strategies, Sections, tile cards and area controls. Copy `dist/autohome.js` into `/config/www/autohome.js`. If you create the www directory for the first time, restart Home Assistant.
-2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=1.2.3` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
+2. With advanced mode enabled, open **Settings → Dashboards → ⋮ → Resources**. Add `/local/autohome.js?v=2.0.0` as a JavaScript module. If resources are managed in YAML, register that URL with type `module` in your existing Lovelace resource list instead.
 3. Refresh the browser. Under **Settings → Dashboards → Add dashboard**, choose **Autohome** under community dashboards when available. Choose a new URL such as `autohome`. Leave your current default alone.
 4. If the picker is unavailable, create a **new empty dashboard**, open its raw configuration editor and replace the entire contents of that new dashboard with the following code. Save and reload.
 
@@ -33,13 +33,37 @@ In Home Assistant Marketplace or HACS, open Custom repositories and, add `https:
 | Security | Locks, openings, covers, cameras, detectors, presence and motion |
 | Maintenance | Unavailable entities, unknown key states, faults, battery thresholds, vacuums and updates |
 
-Overview always exists. Other tabs appear only when relevant entities are found. Entity states and conditional cards update live. **Reload the dashboard after adding, removing, moving, renaming or labelling devices** so the strategy rebuilds the layout. There is no background job. A removed detector disappears on rebuild. An unavailable registered detector can still warn. The dashboard cannot establish that devices are safe or replace independent alarms.
+| Household | Media, cleaning, shades, water and gas, garden equipment, air purifiers, appliances, printers and network devices when detected |
+| Discovery | Source review, preferred readings, search and corrections for the current browser |
+
+Overview always exists. Other tabs appear only when relevant entities are found. Entity states and conditional cards update live. When Home Assistant permits registry events, changes to devices, entities, areas, floors or labels trigger a debounced page reload on this dashboard. The refresh waits while Discovery is open or the page is hidden. Reload manually if events are unavailable or the integration only changes state metadata. A removed detector disappears on rebuild. An unavailable registered detector can still warn. The dashboard cannot establish that devices are safe or replace independent alarms.
 
 Room shortcuts on Overview use two equal columns, including rooms with several lights. Detail tabs pair short tiles within each group. Long labels, dropdowns, graphs and expandable lists get extra space. The same energy readings use matching icons across tabs. Lights, locks and door contacts keep their native state icons.
 
 ### Day-to-day setup
 
 Assign devices to areas and areas to floors. An entity area overrides the device area. Unassigned devices still appear in applicable detail views. Hidden, disabled and configuration entities are skipped. The strategy reads the registries and states supplied to the current browser. No administrative API calls are required.
+
+## Discovery in 2.0
+
+Open **Discovery** to inspect Overview and the calculation sources. **Review** highlights unplaced entities and possible extra meters. Search by entity ID, room or name across the visible inventory. Under **Preferred readings**, choose the main weather, room, vehicle and energy readings. Use the per-entity dropdowns for categories and energy roles. **Save** reloads this dashboard. **Automatic** clears an individual choice. **Reset** clears this user's choices for the dashboard in this browser.
+
+Choices stay in local browser storage, separately for each Home Assistant account and dashboard path. For shared settings, use Home Assistant labels or the strategy options below. The editor cannot change device settings or grant access to entities. Hide only readings you have checked. Hiding an alarm removes its dashboard warnings too.
+
+The interface follows the Home Assistant language for core labels in English, German, Romanian, French and Spanish. Names supplied by integrations are preserved. Some explanatory text and specialized labels remain in English. Discovery combines entity metadata, device information, areas and common terms in these languages. Use manual assignments for unfamiliar terms.
+
+### Energy calculations
+
+**Live totals** uses the states visible to this client. It normalizes W, kW and MW, and Wh, kWh and MWh. Review sources after installation, especially if several integrations report the same hardware. The strategy prefers house totals and avoids common phase, pack, limit, channel and mirror readings. It generally selects one reading per device per role. Two integrations with distinct device IDs can still describe the same physical meter. Use **Exclude from totals** to remove a duplicate.
+
+- Assign **Solar** to independent inverter production meters. A detected site total takes precedence.
+- Choose **Grid direction** for a signed meter if its positive direction is unknown. Alternatively assign separate **Grid import** and **Grid export** meters. Positive import means power taken from the utility.
+- **Battery + charge** means a signed reading where positive power charges the battery. **Battery + discharge** means the opposite. For separate positive power readings use **Battery in** and **Battery out**. Paired DC input and output on the same bank use their difference, so pass-through power is not counted twice. DC-derived values are estimates and may include conversion losses.
+- For weighted charge, pair each bank's percentage and full energy capacity on the same device. Stored kWh is the sum of capacity times charge fraction. A dedicated stored-energy sensor takes precedence.
+- A house consumption meter takes precedence. Otherwise load uses solar plus import and discharge minus export and charge when the required terms are available. Missing inputs suppress dependent calculations. Historical graphs use actual recorded entities. Client calculations do not create new recorder history or backend sensors.
+
+Optional shared settings under `strategy` include `language: de`, `grid_direction: import` or `export`, `auto_refresh: false`, and `discovery: false`. Use `assign` to map entity IDs to roles such as `solar`, `grid`, `load`, `charge`, `discharge`, `netIn`, `netOut`, `input`, `output`, `stored`, `capacity`, `soc`, `skip`, `primary`, `car`, `outlet` or `hide`. These settings are optional.
+
 
 ## Navigation and door contacts
 

@@ -1,9 +1,10 @@
-// Autohome · 1.2.3 · standalone Home Assistant dashboard strategy
+// Autohome · 2.0.0 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
   ["climate","Climate","home-thermometer"], ["lights","Lights","lightbulb-group"],
-  ["security","Security","shield-home"], ["maintenance","Maintenance","tools"]
+  ["security","Security","shield-home"], ["maintenance","Maintenance","tools"],
+  ["household","Household","home-outline"],["discovery","Discovery","compass-outline"]
 ];
 const sensor = e => e.domain === "sensor";
 const binary = e => e.domain === "binary_sensor";
@@ -22,6 +23,392 @@ const air = e => sensor(e) && oneOf(e.kind,"temperature humidity carbon_dioxide 
 const equipment = /\b(cpu|processor|mcu|battery|gpu|inverter|device|disk|drive|nozzle|printer|extruder|heatsink|chip|boiler|supply|return|exhaust|coolant|pipe|setpoint|target|ignition|board|hot water|pv|solar|freezer|fridge|refrigerator|ventilation|heat pump|heatpump|rack|chamber|power station)\b/;
 const vehicle = /\b(tesla|evcc|wallbox|wall box|evse|electric vehicle|charger id ne|electric car|car charger|car charging|car battery|car range|ev charger|ev charging|ev battery|ev range|vehicle|charge point|charging station|traction battery|odometer|tyre pressure|tire pressure|fuel level)\b/;
 const energyDevice = /\b(inverter|solar|pv|photovoltaic|grid|mains|home battery|house battery|battery storage|powerwall|power station|battery bank|storage system|ess)\b/;
+
+const dictionaries={};
+function phrases(keys,de,ro,fr,es){
+  const words=keys.split("|");
+  for(const [lang,line] of Object.entries({de,ro,fr,es})){
+    const labels=line.split("|");
+    if(labels.length!==words.length)throw Error("Autohome translation count");
+    dictionaries[lang]??={};
+    words.forEach((key,i)=>dictionaries[lang][key]=labels[i]);
+  }
+}
+phrases("Overview|Alarms|Energy|Car|Climate|Lights|Security|Maintenance|Household|Discovery|Outside|Humidity|Indoor|Battery|Solar|Grid|Garage|Rooms|Comfort|Weather|Heating|Favorites|Sockets|Unassigned|Access|Doors & windows|Cameras|Presence & motion|Device health|Batteries|Updates|Service",
+"Übersicht|Alarme|Energie|Auto|Klima|Licht|Sicherheit|Wartung|Haushalt|Erkennung|Außen|Luftfeuchte|Innen|Akku|Solar|Netz|Garage|Räume|Komfort|Wetter|Heizung|Favoriten|Steckdosen|Nicht zugeordnet|Zugang|Türen & Fenster|Kameras|Anwesenheit & Bewegung|Gerätestatus|Batterien|Updates|Service",
+"Acasă|Alarme|Energie|Mașină|Climatizare|Lumini|Securitate|Întreținere|Gospodărie|Detectare|Exterior|Umiditate|Interior|Baterie|Solar|Rețea|Garaj|Camere|Confort|Vreme|Încălzire|Favorite|Prize|Neatribuite|Acces|Uși și ferestre|Camere video|Prezență și mișcare|Stare dispozitive|Baterii|Actualizări|Service",
+"Accueil|Alarmes|Énergie|Voiture|Climat|Éclairage|Sécurité|Entretien|Maison|Détection|Extérieur|Humidité|Intérieur|Batterie|Solaire|Réseau|Garage|Pièces|Confort|Météo|Chauffage|Favoris|Prises|Sans pièce|Accès|Portes et fenêtres|Caméras|Présence et mouvement|État des appareils|Batteries|Mises à jour|Entretien",
+"Inicio|Alarmas|Energía|Coche|Clima|Luces|Seguridad|Mantenimiento|Hogar|Detección|Exterior|Humedad|Interior|Batería|Solar|Red|Garaje|Habitaciones|Confort|Tiempo|Calefacción|Favoritos|Enchufes|Sin asignar|Acceso|Puertas y ventanas|Cámaras|Presencia y movimiento|Estado de dispositivos|Baterías|Actualizaciones|Servicio");
+phrases("Energy now|Meters|Battery in|Battery out|Stored|House load|Grid import|Grid export|Power · 24 h|Charging · 24 h|House battery|Battery power|Live totals|Media|Cleaning|Shades|Water & gas|Garden|Air purifiers|Appliances|Printers|Network|Active now|Alarm systems|Smoke & gas|Water leaks|Equipment|Safety detectors|Power readings|Energy readings|Other sensors|More readings",
+"Energie aktuell|Zähler|Laden|Entladen|Gespeichert|Hausverbrauch|Netzbezug|Einspeisung|Leistung · 24 h|Laden · 24 h|Hausspeicher|Akkuleistung|Live-Summen|Medien|Reinigung|Beschattung|Wasser & Gas|Garten|Luftreiniger|Hausgeräte|Drucker|Netzwerk|Jetzt aktiv|Alarmanlagen|Rauch & Gas|Wasserlecks|Geräte|Gefahrenmelder|Leistungswerte|Energiewerte|Weitere Sensoren|Weitere Werte",
+"Energie acum|Contoare|Încărcare|Descărcare|Stocată|Consum casă|Import rețea|Export rețea|Putere · 24 h|Încărcare · 24 h|Bateria casei|Putere baterie|Totaluri live|Media|Curățenie|Jaluzele|Apă și gaz|Grădină|Purificatoare|Electrocasnice|Imprimante|Rețea|Active acum|Sisteme de alarmă|Fum și gaz|Scurgeri de apă|Echipamente|Detectoare|Putere|Energie|Alți senzori|Alte valori",
+"Énergie actuelle|Compteurs|Charge|Décharge|Stockage|Consommation|Importation|Injection|Puissance · 24 h|Charge · 24 h|Batterie maison|Puissance batterie|Totaux en direct|Médias|Nettoyage|Stores|Eau et gaz|Jardin|Purificateurs|Électroménager|Imprimantes|Réseau|En cours|Systèmes d’alarme|Fumée et gaz|Fuites d’eau|Équipement|Détecteurs|Puissances|Énergies|Autres capteurs|Autres valeurs",
+"Energía actual|Contadores|Carga|Descarga|Almacenada|Consumo|Importación|Exportación|Potencia · 24 h|Carga · 24 h|Batería doméstica|Potencia batería|Totales en vivo|Multimedia|Limpieza|Persianas|Agua y gas|Jardín|Purificadores|Electrodomésticos|Impresoras|Red|Activos|Sistemas de alarma|Humo y gas|Fugas de agua|Equipos|Detectores|Potencias|Energías|Otros sensores|Más valores");
+phrases("Automatic|Save|Reset|Search|Language|Grid direction|Positive import|Positive export|Sources|Review|Show all|Hide|Devices|Active equipment faults|detectors not reporting|Other battery readings|Available updates|Low battery|All batteries|Status|Hot water|Heat pump|Ventilation|Other live readings|readings offline|readings missing|devices with missing readings",
+"Automatisch|Speichern|Zurücksetzen|Suchen|Sprache|Netzrichtung|Bezug positiv|Einspeisung positiv|Quellen|Prüfen|Alle anzeigen|Ausblenden|Geräte|Aktive Gerätefehler|Melder ohne Daten|Weitere Akkuwerte|Verfügbare Updates|Batterie schwach|Alle Batterien|Status|Warmwasser|Wärmepumpe|Lüftung|Weitere Livewerte|Werte offline|Werte fehlen|Geräte mit Datenlücken",
+"Automat|Salvează|Resetează|Caută|Limbă|Sens rețea|Import pozitiv|Export pozitiv|Surse|Verifică|Arată tot|Ascunde|Dispozitive|Erori active|detectoare fără date|Alte valori baterii|Actualizări disponibile|Baterie slabă|Toate bateriile|Stare|Apă caldă|Pompă de căldură|Ventilație|Alte valori live|valori indisponibile|valori lipsă|dispozitive cu date lipsă",
+"Automatique|Enregistrer|Réinitialiser|Rechercher|Langue|Sens du réseau|Import positif|Export positif|Sources|Vérifier|Tout afficher|Masquer|Appareils|Défauts actifs|détecteurs sans données|Autres valeurs batterie|Mises à jour disponibles|Batterie faible|Toutes les batteries|État|Eau chaude|Pompe à chaleur|Ventilation|Autres valeurs|valeurs hors ligne|valeurs manquantes|appareils sans données",
+"Automático|Guardar|Restablecer|Buscar|Idioma|Dirección de red|Importación positiva|Exportación positiva|Fuentes|Revisar|Mostrar todo|Ocultar|Dispositivos|Fallos activos|detectores sin datos|Otras lecturas|Actualizaciones disponibles|Batería baja|Todas las baterías|Estado|Agua caliente|Bomba de calor|Ventilación|Otros valores|valores sin conexión|valores ausentes|dispositivos sin datos");
+phrases("This browser only|Overrides|Primary|Exclude from totals|Battery + charge|Battery + discharge|DC input|DC output|Capacity|No matching readings|Preferred readings|Active detectors|Alarm triggered|Equipment status|Equipment faults|Discharge limits active|Other service readings|Hot water · 24 h",
+"Nur in diesem Browser|Zuordnungen|Bevorzugt|Von Summen ausschließen|Akku + Laden|Akku + Entladen|DC-Eingang|DC-Ausgang|Kapazität|Keine passenden Werte|Bevorzugte Werte|Aktive Melder|Alarm ausgelöst|Gerätestatus|Gerätefehler|Aktive Entladegrenzen|Weitere Servicewerte|Warmwasser · 24 h",
+"Doar în acest browser|Atribuiri|Prioritar|Exclude din totaluri|Baterie + încărcare|Baterie + descărcare|Intrare DC|Ieșire DC|Capacitate|Nu există valori|Valori preferate|Detectoare active|Alarmă declanșată|Stare echipament|Erori echipament|Limite descărcare active|Alte valori de service|Apă caldă · 24 h",
+"Ce navigateur uniquement|Affectations|Prioritaire|Exclure des totaux|Batterie + charge|Batterie + décharge|Entrée CC|Sortie CC|Capacité|Aucune valeur|Mesures préférées|Détecteurs actifs|Alarme déclenchée|État des équipements|Défauts|Limites de décharge actives|Autres valeurs de service|Eau chaude · 24 h",
+"Solo en este navegador|Asignaciones|Principal|Excluir de totales|Batería + carga|Batería + descarga|Entrada CC|Salida CC|Capacidad|Sin lecturas|Lecturas preferidas|Detectores activos|Alarma activada|Estado de equipos|Fallos de equipos|Límites de descarga activos|Otras lecturas de servicio|Agua caliente · 24 h");
+const translate=(lang,key)=>Object.hasOwn(dictionaries[lang]||{},key)?dictionaries[lang][key]:key;
+const vocabulary=[
+  [/netzbezug|import reseau|consum din retea|importacion de red/g,"grid import"],
+  [/netzeinspeisung|einspeisung|injection reseau|injectie in retea|vertido a red/g,"grid export"],
+  [/netzleistung|puissance reseau|putere retea|potencia de red/g,"grid power"],
+  [/hausverbrauch|consommation maison|consum casa|consumo de casa/g,"house consumption"],
+  [/wechselrichter|onduleur|invertor|inversor/g,"inverter"],
+  [/photovoltaik|pv leistung|solarleistung|fotovoltaic\w*|solaire|productie solara/g,"solar power"],
+  [/entladeleistung|puissance de decharge|putere descarcare|potencia de descarga/g,"battery discharge power"],
+  [/ladeleistung|puissance de charge|putere incarcare|potencia de carga/g,"charge power"],
+  [/ladezustand|batteriestand|etat de charge|estado de carga|nivel baterie/g,"battery soc"],
+  [/hausspeicher|heimspeicher|baterie casa/g,"house battery"],
+  [/batterie(?!s)|bateria|akku|stromspeicher/g,"battery"],
+  [/kapazitat|capacite|capacitate|capacidad/g,"capacity"],
+  [/ladestation|borne de recharge|statie de incarcare|cargador de coche|elektroauto/g,"ev charger"],
+  [/steckdose|priza|prise electrique|enchufe/g,"outlet"],
+  [/aussen|exterior|exterieur/g,"outside"],
+  [/warmwasser|apa calda|eau chaude|agua caliente/g,"hot water"],
+  [/waschmaschine|maschine a laver|lave linge|masina de spalat|lavadora/g,"washer"],
+  [/geschirrspuler|lave vaisselle|lavavajillas/g,"dishwasher"],
+  [/trockner|seche linge|uscator|secadora/g,"dryer"],
+  [/drucker|imprimanta|imprimante|impresora/g,"printer"],
+  [/bewasserung|irigare|arrosage|riego/g,"irrigation"],
+  [/luftreiniger|purificateur|purificator|purificador/g,"air purifier"]
+];
+function normalize(s){
+  const plain=s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/[_./-]+/g," ");
+  if(!vocabulary.some(([re])=>plain.search(re)>=0))return plain;
+  let normalized=plain;
+  for(const [pattern,word] of vocabulary)normalized=normalized.replace(pattern," "+word+" ");
+  return normalized===plain?plain:plain+" "+normalized.replace(/\s+/g," ").trim();
+}
+
+
+
+// Resolve sources once at layout time. Recalculate values on state updates only.
+const watts={W:1,kW:1000,MW:1e6}, kwh={Wh:.001,kWh:1,MWh:1000};
+const powerRoles=["solar","grid","import","export","load","charge","discharge","netIn","netOut","input","output"];
+const energyRoles=[...powerRoles,"soc","capacity","stored"];
+const aggregateName=/\b((house|home|site|system|combined|whole) (battery|batteries|solar|pv|grid|load|consumption|power)|total (battery|batteries|solar|pv|grid)|all batteries|plant total)\b/;
+const component=/\b(phase|l[123]|mppt|channel|clip|ct|pack|cell|host|extra|string|module|inverted|virtual|flow|mirror|forecast|target|limit|rated power|maximum|peak|setpoint|threshold|daily|today)\b/;
+function sourceRole(e){
+  const s=e.signal;
+  if(!sensor(e)||e.car||e.diagnostic||e.override==="skip")return;
+  if(energyRoles.includes(e.override))return e.override;
+  if(component.test(s))return;
+  const bank=/\b(battery|batteries|storage|powerwall|ess)\b/.test(s)||e.labels.includes("autohome_energy");
+  if(bank && unit(e)==="%" && (e.kind==="battery"||/\b(soc|state of charge|state of capacity|percentage)\b/.test(s)))return "soc";
+  if(bank && kwh[unit(e)]){
+    if(/\b(stored|remaining energy|remaining capacity)\b/.test(s))return "stored";
+    if(/\bcapacity\b/.test(s)&&!/\b(usable now|remaining|available)\b/.test(s))return "capacity";
+  }
+  if(!watts[unit(e)]||/\b(rated|max|minimum|nominal|set|configuration)\b/.test(s))return;
+  if(e.platform==="huawei_solar"){
+    if(/\bbatteries (local )?charge discharge power\b/.test(s))return "netIn";
+    if(/\bpower meter (local )?active power\b/.test(s))return "grid";
+    if(/\bbattery \d+ (local )?charge discharge power\b/.test(s))return;
+  }
+  if(/\b(house|home|household|site) (consumption|load|demand|usage)\b/.test(s))return "load";
+  if(bank){
+    if(/\b(charge discharge|discharge charge|net)\b/.test(s))return;
+    if(/\b(discharging|discharge)\b/.test(s))return "discharge";
+    if(/\b(charging|charge)\b/.test(s))return "charge";
+    if(/\btotal input power\b/.test(s))return "input";
+    if(/\btotal output power\b/.test(s)&&!aggregateName.test(s))return "output";
+    if(/\boutput power\b/.test(s))return "discharge";
+    if(/\binput power\b/.test(s))return "charge";
+    return;
+  }
+  if(e.labels.includes("autohome_grid")||/\b(grid|mains|net power|power meter (local )?active power)\b/.test(s)){
+    if(/\b(import|purchased|from grid|draw)\b/.test(s))return "import";
+    if(/\b(export|feed in|to grid)\b/.test(s))return "export";
+    return "grid";
+  }
+  if(e.labels.includes("autohome_solar")||(/\b(solar|pv|photovoltaic|inverter (local )?input)\b/.test(s)&&!/\b(to house|to home|to load|consumption|meter)\b/.test(s)))return "solar";
+}
+export function planEnergy(all,config={}){
+  const candidates=all.map(e=>{
+    const pinned=sensor(e)&&watts[unit(e)]&&["grid","solar"].find(role=>config.prefer?.[role]===e.id);
+    return {e,role:(e.override==="skip"?null:pinned||sourceRole(e))};
+  }).filter(x=>x.role);
+  const pinned=all.find(e=>e.id===config.prefer?.battery_power&&sensor(e)&&watts[unit(e)]);
+  if(pinned&&!pinned.override){
+    for(const item of candidates)if(["discharge","charge","input","output","netIn","netOut"].includes(item.role)&&item.e!==pinned)item.role=null;
+  }
+  const plan={};
+  for(const role of energyRoles){
+    let rows=candidates.filter(x=>x.role===role).map(x=>x.e);
+    const chosen=rows.filter(e=>e.override===role);
+    const totals=rows.filter(e=>aggregateName.test(e.signal));
+    const priority=rows.filter(e=>e.priority||e.id===config.prefer?.[role]).sort((a,b)=>Number(b.id===config.prefer?.[role])-Number(a.id===config.prefer?.[role]));
+    if(chosen.length)rows=chosen.some(e=>aggregateName.test(e.signal))?[chosen.find(e=>aggregateName.test(e.signal))]:chosen;
+    else if(priority.length)rows=priority.slice(0,1);
+    else if(totals.length)rows=totals.slice(0,1);
+    else if(rows.length>1){
+      // Unknown identity or duplicate integration feeds need a user choice.
+      if(rows.some(e=>!e.deviceId))continue;
+      if(role!=="solar"&&rows.some(e=>/\bbatteries\b/.test(e.signal))&&rows.some(e=>!/\bbatteries\b/.test(e.signal)))continue;
+      if(role==="grid"||role==="load"||role==="import"||role==="export")continue;
+    }
+    const parts=group(rows,e=>e.deviceId||e.id).map(g=>g.find(e=>/\btotal\b/.test(e.signal))||g[0]);
+    if(parts.length)plan[role]=parts.map(e=>({id:e.id,key:e.deviceId||e.id,
+      factor:watts[unit(e)]||kwh[unit(e)]||1,total:aggregateName.test(e.signal)}));
+  }
+  if(plan.soc?.[0]?.total&&plan.stored)delete plan.capacity;
+  if(plan.grid&&plan.grid.length>1)delete plan.grid;
+  const gridMeter=all.find(e=>e.id===plan.grid?.[0].id);
+  const sign=config.grid_direction||(gridMeter?.platform==="huawei_solar"?"export":null);
+  if(!["import","export"].includes(sign)||!plan.grid)delete plan.grid;
+  else plan.gridSign=sign==="export"?-1:1;
+  return plan;
+}
+export function energyValues(p,states){
+  const out={};
+  const read=r=>{
+    const v=states[r.id]?.state;
+    return v==null||String(v).trim()===""?NaN:Number(v)*r.factor;
+  };
+  const sum=rows=>rows?.length?rows.reduce((n,r)=>n+read(r),0):NaN;
+  const put=(key,v)=>{if(Number.isFinite(v))out[key]=v;};
+  put("Solar",sum(p.solar));
+  put("Stored",sum(p.stored));
+  const capacities=p.capacity||[],soc=p.soc||[];
+  if(soc.length===1)put("Battery",read(soc[0]));
+  if(soc.length && capacities.length===soc.length){
+    const paired=soc.map(r=>[read(r),read(capacities.find(c=>c.key===r.key)||
+      (soc.length===1?capacities[0]:{}))]);
+    if(paired.every(([v,c])=>v>=0&&v<=100&&c>0)){
+      const stored=paired.reduce((n,[v,c])=>n+v*c/100,0);
+      if(!p.stored)put("Stored",stored);
+      put("Battery",100*stored/sum(capacities));
+    }
+  }
+  if(p.grid){
+    const g=sum(p.grid)*p.gridSign;
+    put("Grid import",Math.max(g,0));put("Grid export",Math.max(-g,0));
+  }else{
+    put("Grid import",sum(p.import));put("Grid export",sum(p.export));
+  }
+  // Prefer one representation per physical bank. Split pass-through DC on paired ports.
+  const flows=new Map();
+  for(const role of ["netIn","netOut","charge","discharge","input","output"]){
+    for(const row of p[role]||[]){
+      if(row.total&&(role==="charge"||role==="discharge"))continue;
+      const f=flows.get(row.key)||{};
+      f[role]=read(row);flows.set(row.key,f);
+    }
+  }
+  const incoming=[],outgoing=[];
+  for(const f of flows.values()){
+    const net=f.netIn??(f.netOut!=null?-f.netOut:
+      f.charge==null&&f.discharge==null&&f.input!=null&&f.output!=null?f.input-f.output:null);
+    if(net!=null){incoming.push(Math.max(0,net));outgoing.push(Math.max(0,-net));}
+    else {
+      incoming.push(f.charge??NaN);
+      outgoing.push(f.discharge??f.output??NaN);
+    }
+  }
+  for(const [role,title,series] of [["charge","Battery in",incoming],["discharge","Battery out",outgoing]]){
+    const total=p[role]?.find(r=>r.total);
+    if(total)put(title,read(total));
+    else if(series.length)put(title,series.reduce((a,b)=>a+b,0));
+  }
+  put("House load",sum(p.load));
+  const hasStorage=flows.size||soc.length||p.charge||p.discharge;
+  if(!p.load && p.solar){
+    const net=hasStorage?out["Battery out"]-out["Battery in"]:0;
+    const load=out.Solar+out["Grid import"]-out["Grid export"]+net;
+    if(load>=0)put("House load",load);
+  }
+  return out;
+}
+function utility(e){
+  if(houseGroups.includes(e.override))return e.override;
+  if(e.car||e.diagnostic)return;
+  if(e.domain==="media_player")return "Media";
+  if(e.domain==="vacuum")return "Cleaning";
+  if(e.domain==="cover"&&oneOf(e.kind,"blind curtain shutter shade awning"))return "Shades";
+  if(sensor(e)&&oneOf(e.kind,"gas water"))return "Water & gas";
+  if(oneOf(e.domain,"valve lawn_mower")||match(e,/\b(irrigation|sprinkler|garden pump)\b/))return "Garden";
+  if(e.domain==="fan"&&match(e,/\b(air purifier|air cleaner)\b/))return "Air purifiers";
+  if(match(e,/\b(dishwasher|washing machine|washer|dryer|laundry|oven|refrigerator|freezer)\b/))return "Appliances";
+  if(match(e,/\b(printer|toner|ink level|3d print)\b/))return "Printers";
+  if(match(e,/\b(router|access point|network switch|modem|gateway|wi fi mesh)\b/))return "Network";
+}
+
+
+
+const houseGroups=["Media","Cleaning","Shades","Water & gas","Garden","Air purifiers","Appliances","Printers","Network"];
+const sourceNames={solar:"Solar",grid:"Grid",import:"Grid import",export:"Grid export",load:"House load",
+  charge:"Battery in",discharge:"Battery out",netIn:"Battery + charge",netOut:"Battery + discharge",
+  input:"DC input",output:"DC output",soc:"Battery",capacity:"Capacity",stored:"Stored",
+  car:"Car",outlet:"Sockets",hide:"Hide",primary:"Primary",skip:"Exclude from totals"};
+function choices(e){
+  const list=["","primary","hide"];
+  if(oneOf(e.domain,"light switch"))list.push("outlet");
+  if(oneOf(e.domain,"sensor switch binary_sensor device_tracker lock climate select number"))list.push("car");
+  if(sensor(e)&&!e.diagnostic){
+    if(watts[unit(e)])list.push(...powerRoles,"skip");
+    if(unit(e)==="%")list.push("soc","skip");
+    if(kwh[unit(e)])list.push("capacity","stored","skip");
+  }
+  if(oneOf(e.domain,"sensor binary_sensor switch media_player fan cover vacuum valve lawn_mower"))list.push(...houseGroups);
+  return list;
+}
+function preferenceKey(hass,base){return "autohome:2:"+base+":"+hass.user.id;}
+function readPrefs(key){
+  try{return JSON.parse(window.localStorage.getItem(key))||{};}catch{return {};}
+}
+let watcher;
+export function observeRegistry(hass,base,enabled){
+  const conn=hass.connection;
+  if(!conn?.subscribeEvents||!window.location)return;
+  if(watcher?.conn===conn&&watcher.base===base&&enabled)return;
+  watcher?.stop();
+  if(!enabled)return;
+  let timer,stopped=false;
+  const off=[];
+  const refresh=()=>{
+    if(stopped||window.location.pathname.split("/")[1]!==base)return;
+    if(document.hidden||window.autohomeEditing||document.querySelector("dialog[open]")||
+      /[?&]edit(?:[=&]|$)/.test(window.location.search)||window.location.pathname.endsWith("/discovery")){
+      timer=setTimeout(refresh,10000);return;
+    }
+    const key="autohome:last:"+base;
+    try{
+      if(Date.now()-Number(sessionStorage.getItem(key))<60000){timer=setTimeout(refresh,60000);return;}
+      sessionStorage.setItem(key,String(Date.now()));
+    }catch{}
+    window.location.reload();
+  };
+  const changed=event=>{
+    if(event?.data?.action==="update"&&event.data.changes&&
+      Object.keys(event.data.changes).every(k=>["modified_at","last_seen","sw_version","hw_version"].includes(k)))return;
+    clearTimeout(timer);
+    timer=setTimeout(refresh,4500);
+  };
+  watcher={conn,base,stop(){stopped=true;clearTimeout(timer);off.forEach(fn=>fn());watcher=null;}};
+  for(const name of ["entity","device","area","floor","label"]){
+    Promise.resolve(conn.subscribeEvents(changed,name+"_registry_updated")).then(fn=>{
+      if(stopped)fn();else off.push(fn);
+    }).catch(()=>{ /* Restricted users can always reload manually. */ });
+  }
+}
+function element(parent,tag,text){
+  const el=document.createElement(tag);
+  if(text!=null)el.textContent=text;
+  parent.append(el);
+  return el;
+}
+class Panel extends HTMLElement {
+  constructor(){super();this.attachShadow({mode:"open"});}
+  getGridOptions(){return {columns:12,rows:"auto"};}
+  getCardSize(){return 4;}
+  init(c){
+    this.config=c;this.t=k=>translate(c.lang,k);
+    this.shadowRoot.replaceChildren();
+    element(this.shadowRoot,"style",DisplayCSS);
+    this.panel=element(this.shadowRoot,"ha-card");
+  }
+}
+const DisplayCSS=':host{display:block;min-width:0}ha-card{display:block;padding:14px 16px;color:var(--primary-text-color)}label,.line,header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 0;min-width:0}label,.line{border-bottom:1px solid var(--divider-color)}span,small{display:block;overflow-wrap:anywhere;min-width:0}small{color:var(--secondary-text-color);font-size:12px;margin:4px 0;line-height:1.45}button,select,input{font:inherit;color:inherit;background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:10px;padding:9px;min-height:40px;box-sizing:border-box}option{color:var(--primary-text-color);background:var(--card-background-color)}input{width:100%;margin-bottom:6px}select{max-width:48%}button,select,summary{cursor:pointer}button:first-child{background:var(--primary-color);color:var(--text-primary-color,white)}b{white-space:nowrap;font-variant-numeric:tabular-nums}summary{padding:10px 0;color:var(--primary-color)}details{overflow-wrap:anywhere}.items{max-height:52vh;overflow:auto}';
+class Discovery extends Panel {
+  disconnectedCallback(){if(window.autohomeEditing===this)window.autohomeEditing=null;}
+  setConfig(c){
+    this.init(c);
+    const box=this.panel,t=this.t,prefs=readPrefs(c.key),assign={...prefs.assign};
+    const select=(parent,title,options,value,change,sub)=>{
+      const row=element(parent,"label");
+      const name=element(row,"span",title);
+      if(sub)element(name,"small",sub);
+      const input=element(row,"select");
+      for(const [id,text] of options)element(input,"option",t(text)).value=id;
+      input.value=value||"";
+      input.onchange=()=>{window.autohomeEditing=this;change(input.value);};
+      return input;
+    };
+    select(box,t("Language"),[["","Automatic"],["en","English"],["de","Deutsch"],["ro","Română"],["fr","Français"],["es","Español"]],prefs.language,v=>prefs.language=v);
+    select(box,t("Grid direction"),[["","Automatic"],["import","Positive import"],["export","Positive export"]],prefs.grid_direction,v=>prefs.grid_direction=v);
+    const preferred=element(box,"details");
+    element(preferred,"summary",t("Preferred readings"));
+    const prefer={...prefs.prefer};
+    for(const [role,title,ids] of c.pickers){
+      const allowed=new Set(ids);
+      const opts=c.rows.filter(r=>allowed.has(r.id)).map(r=>[r.id,r.name+" · "+r.id]);
+      if(opts.length)select(preferred,t(title),[["","Automatic"],...opts],prefer[role],v=>{
+        if(v)prefer[role]=v;else delete prefer[role];
+      });
+    }
+    const bar=element(box,"header");
+    const save=element(bar,"button",t("Save"));
+    const reset=element(bar,"button",t("Reset"));
+    const note=element(box,"small",t("This browser only"));
+    const commit=value=>{
+      try{
+        if(value)window.localStorage.setItem(c.key,JSON.stringify(value));
+        else window.localStorage.removeItem(c.key);
+        window.autohomeEditing=null;
+        window.location.reload();
+      }catch{note.textContent="Browser storage unavailable";}
+    };
+    save.onclick=()=>commit({...prefs,assign,prefer});
+    reset.onclick=()=>{if(window.confirm(t("Reset")+"?"))commit(null);};
+    const search=element(box,"input");search.type="search";search.placeholder=t("Search")+" · "+c.rows.length;
+    search.setAttribute("aria-label",t("Search"));
+    const filter=element(box,"select");
+    for(const [v,k] of [["review","Review"],["all","Show all"],["overrides","Overrides"]])
+      element(filter,"option",t(k)).value=v;
+    filter.setAttribute("aria-label",t("Review"));
+    const summary=element(box,"small");
+    const results=element(box,"div");results.className="items";
+    let count=40;
+    const draw=()=>{
+      const q=search.value.toLowerCase().trim();
+      const matches=c.rows.filter(r=>q?(r.name+" "+r.id+" "+r.room).toLowerCase().includes(q):
+        filter.value==="review"?r.review:filter.value==="all"||assign[r.id]);
+      summary.textContent=Math.min(count,matches.length)+" / "+matches.length;
+      results.replaceChildren();
+      for(const r of matches.slice(0,count)){
+        select(results,r.name,r.options.map(k=>[k,k?(sourceNames[k]||k):(t("Automatic")+" · "+t(r.auto))]),
+          assign[r.id],v=>{if(v)assign[r.id]=v;else delete assign[r.id];},r.room+" · "+r.id);
+      }
+      if(matches.length>count)element(results,"button","+ 40").onclick=()=>{count+=40;draw();};
+    };
+    search.oninput=filter.onchange=()=>{count=40;results.scrollTop=0;draw();};
+    draw();
+  }
+}
+class Totals extends Panel {
+  setConfig(c){
+    this.init(c);this.ids=Object.values(c.plan).flatMap(rows=>array(rows).map(r=>r.id));
+    this.last=null;this.render();
+  }
+  set hass(h){this.h=h;this.render();}
+  render(){
+    if(!this.h||!this.ids)return;
+    const states=this.h.states;
+    if(this.last&&this.ids.every(id=>this.last[id]===states[id]))return;
+    this.last=states;
+    const values=energyValues(this.config.plan,states);
+    this.panel.replaceChildren();
+    for(const [key,n] of Object.entries(values)){
+      const line=element(this.panel,"div");line.className="line";
+      element(line,"span",this.t(key));
+      const suffix=key==="Battery"?"%":key==="Stored"?"kWh":"W";
+      element(line,"b",n.toLocaleString(this.config.lang,{maximumFractionDigits:suffix==="W"?0:2})+" "+suffix);
+    }
+    if(!Object.keys(values).length)element(this.panel,"small",this.t("No matching readings"));
+    if(this.ids.some(id=>!Number.isFinite(Number(states[id]?.state))))element(this.panel,"small",this.t("readings missing"));
+  }
+}
+for(const [name,ctor] of [["autohome-discovery",Discovery],["autohome-totals",Totals]])
+  if(!customElements.get(name))customElements.define(name,ctor);
+
+
 function inventory(config,hass) {
   const hidden = new Set(array(config.exclude));
   const ignoredAreas = new Set(array(config.exclude_areas));
@@ -40,23 +427,29 @@ function inventory(config,hass) {
     if (!key) continue;
     const attrs = state.attributes || {};
     const name = attrs.friendly_name || key.replaceAll("_"," ");
-    const normalize = s => s.toLowerCase().replace(/[_./-]+/g," ");
+    const override=config.assign?.[id];
     const signal = normalize(key+" "+name);
-    const words = normalize([key,name,device.manufacturer,device.model,
+    const words = normalize([key,name,device.manufacturer,device.model,reg.platform,reg.translation_key,
       device.name_by_user || device.name].filter(Boolean).join(" "));
-    const e = {id,domain,attrs,name,words,signal,kind:attrs.device_class,labels,areaId:area?areaId:undefined,
+    const e = {id,domain,attrs,name,words,signal,override,platform:reg.platform,kind:attrs.device_class||reg.device_class||reg.original_device_class,labels,areaId:area?areaId:undefined,
       reporting:!["unknown","unavailable"].includes(state.state),
       room:area?.name || "Unassigned",floor:hass.floors?.[area?.floor_id]?.name || "",
       deviceId:reg.device_id,deviceName:device.name_by_user || device.name,
       diagnostic:reg.entity_category === "diagnostic", group:Array.isArray(attrs.entity_id)};
     e.car = id===config.prefer?.car || labels.includes("autohome_car") || labels.includes("sem_ev") || vehicle.test(words) ||
-      /^(tesla_fleet|tesla_ble|evcc|wallbox|renault|volvooncall|bmw_connected_drive)$/.test(reg.platform);
+      /^(ocpp|easee|goecharger|kia_uvo|volkswagen_we_connect_id|tesla_fleet|tesla_ble|evcc|wallbox|renault|volvooncall|bmw_connected_drive)$/.test(reg.platform);
     if(/^(ev )?charger\s*\(id:/i.test(e.deviceName||""))e.car=true;
     e.storage = !e.car && (id===config.prefer?.battery || energyDevice.test(words) || labels.includes("autohome_energy") ||
       /\b(batteries|battery soc|battery state of charge|battery capacity kwh)\b/.test(words));
     e.priority = labels.includes("autohome_primary") || labels.includes("sem_primary");
     e.accessory = domain==="light" && (labels.includes("autohome_outlet") ||
       /\b(usb switch|usb port|usb outlet|usb socket|usb charger|switch usb)\b/.test(signal));
+    if(override==="car")e.car=true;
+    if(energyRoles.includes(override))e.car=false;
+    if(override==="soc" || (!e.car&&/\b(battery|batteries)\b/.test(signal)&&/\b(state of capacity|percentage|soc)\b/.test(signal)))e.storage=true;
+    if(override==="primary")e.priority=true;
+    if(override==="outlet"){e.accessory=true;e.car=false;}
+    if(override==="solar"||override==="grid")e.labels=[...labels,"autohome_"+override];
     result.push(e);
   }
   return result.sort((a,b)=>Number(b.priority)-Number(a.priority) ||
@@ -154,7 +547,7 @@ class AutohomeList extends HTMLElement {
     this.details.hidden=mode==="available" && n===0;
     this.summary.className=n && mode==="on"?"alert":n && ["low","offline","devices"].includes(mode)?"warn":"";
     this.summary.textContent=mode==="offline" ? n+" of "+entities.length+" "+title :
-      mode==="devices"?n+" devices with missing readings":title+" · "+n;
+      mode==="devices"?n+" "+translate(this.config.lang,"devices with missing readings"):title+" · "+n;
     if(this.details.open)this.draw();
   }
   draw(){
@@ -176,7 +569,7 @@ class AutohomeList extends HTMLElement {
         bubbles:true,composed:true,detail:{entityId:entry.entity}}));
       fragment.append(button);
     }
-    if(!this.items.length)fragment.append(document.createTextNode("No matching readings"));
+    if(!this.items.length)fragment.append(document.createTextNode(translate(this.config.lang,"No matching readings")));
     this.body.replaceChildren(fragment);
     if(focus)Array.from(this.body.children).find(el=>el.dataset.id===focus)?.focus({preventScroll:true});
     this.body.scrollTop=top;
@@ -270,7 +663,16 @@ function compact(items) {
 }
 
 export function generateDashboard(config={},hass={}) {
-  const all=inventory(config,hass);
+  const base=(config.dashboard_path || window.location?.pathname.split("/")[1] || "autohome").replace(/^\/+|\/+$/g,"");
+  const key=hass.user?.id?preferenceKey(hass,base):null;
+  const prefs=key?readPrefs(key):{};
+  const locale=String(prefs.language||config.language||hass.language||"en").split("-")[0].toLowerCase();
+  const lang=Object.hasOwn(dictionaries,locale)?locale:"en";
+  const t=k=>translate(lang,k);
+  config={...config,prefer:{...config.prefer,...prefs.prefer},assign:{...config.assign,...prefs.assign},grid_direction:prefs.grid_direction||config.grid_direction};
+  const visible=inventory(config,hass);
+  const all=visible.filter(e=>e.override!=="hide");
+  const plan=planEnergy(all,config);
   const domain=d=>all.filter(e=>e.domain===d);
   const detectors=all.filter(isDetector), problems=all.filter(fault);
   const alarms=domain("alarm_control_panel"), locks=domain("lock");
@@ -283,14 +685,14 @@ export function generateDashboard(config={},hass={}) {
     !oneOf(e.kind,"timestamp data_size data_rate") && !match(e,/\b(cpu|memory|newest version|auto sync|pre release|firmware)\b/));
   const power=all.filter(e=>sensor(e) && !e.diagnostic && (e.kind==="power" || oneOf(unit(e),"W kW MW")) &&
     !match(e,/\b(target|limit|rated|max|maximum|peak|setpoint|threshold|forecast)\b/));
-  const solar=power.filter(e=>e.id!==config.prefer?.grid && (e.id===config.prefer?.solar ||
+  const solar=power.filter(e=>!e.car && (!e.override||["primary","solar"].includes(e.override)) && e.id!==config.prefer?.grid && (e.id===config.prefer?.solar ||
     e.labels.includes("autohome_solar") || e.labels.includes("sem_solar") ||
     (/\b(solar|pv|photovoltaic|inverter (local )?input|power production)\b/.test(e.signal) &&
     !/\b(grid|battery|meter|to house|to home|to load)\b/.test(e.signal))));
-  const grid=power.filter(e=>/\b(grid|mains|net power|power meter (local )?active power)\b/.test(e.signal) ||
-    e.id===config.prefer?.grid || e.labels.includes("autohome_grid") || e.labels.includes("sem_grid"));
-  const storage=all.filter(e=>sensor(e) && e.storage && !e.diagnostic &&
-    (e.kind==="battery" || match(e,/\b(soc|state of charge|state of capacity|battery percentage)\b/)));
+  const grid=power.filter(e=>!e.car && (!e.override||["primary","grid"].includes(e.override)) && (/\b(grid|mains|net power|power meter (local )?active power)\b/.test(e.signal) ||
+    e.id===config.prefer?.grid || e.labels.includes("autohome_grid") || e.labels.includes("sem_grid")));
+  const storage=all.filter(e=>sensor(e) && (e.override==="soc" || (e.storage && !e.diagnostic &&
+    (e.kind==="battery" || match(e,/\b(soc|state of charge|state of capacity|battery percentage)\b/)))));
   const usage=all.filter(e=>sensor(e) && !e.diagnostic && e.kind==="energy" && !e.car);
   const batteries=all.filter(e=>!e.car && !e.storage && e.kind==="battery" && sensor(e) && unit(e)==="%");
   const batteryWarnings=all.filter(e=>binary(e)&&e.kind==="battery");
@@ -309,9 +711,9 @@ export function generateDashboard(config={},hass={}) {
   const indoor=kind=>get(kind,rooms.filter(e=>e.kind===kind &&
     !/\b(outside|outdoor|forecast|garden|balcony|terrace|weather|roof)\b/i.test(e.words+" "+e.room)),
     e=>Number(!!e.areaId)*3 + Number(match(e,/\b(air quality|indoor|living|room)\b/))*4);
-  const stateOfCharge=get("battery",storage,e=>match(e,/\b(home|house|total) battery\b/)?5:0);
-  const roof=get("solar",solar,e=>/\b(pv|solar|inverter)\b/.test(e.signal)?3:0);
-  const meter=get("grid",grid.filter(e=>!solar.includes(e)),e=>
+  const stateOfCharge=get("battery",storage.filter(e=>!storage.some(x=>x.override==="soc")||e.override==="soc"),e=>match(e,/\b(home|house|total) battery\b/)?5:0);
+  const roof=get("solar",solar.filter(e=>!solar.some(x=>x.override==="solar")||e.override==="solar"),e=>/\b(pv|solar|inverter)\b/.test(e.signal)?3:0);
+  const meter=get("grid",grid.filter(e=>!solar.includes(e)&&(!grid.some(x=>x.override==="grid")||e.override==="grid")),e=>
     /\b(phase|l1|l2|l3|channel|clip|ct|individual)\b/.test(e.signal)?-5:
     /\b(grid power|power meter (local )?active power|net power)\b/.test(e.signal)?4:0);
   const vehicleBattery=get("car",ev.filter(e=>sensor(e)&&e.kind==="battery"));
@@ -339,7 +741,7 @@ export function generateDashboard(config={},hass={}) {
     [outsideHumidity,"Humidity",{color:"blue"}],[aqi,"AQI",{color:"amber",icon:"mdi:air-filter"}],
     [indoor("temperature"),"Indoor",{color:"amber"}],[indoor("humidity"),"Humidity",{color:"blue"}],
     [indoor("carbon_dioxide"),"CO₂",{color:"green"}],
-    [stateOfCharge,"Battery"],[roof,"Solar"],
+    [stateOfCharge,plan.soc?.length>1?label(stateOfCharge):"Battery"],[roof,plan.solar?.length>1?label(roof):"Solar"],
     [meter,"Grid"],[vehicleBattery,"Car"],
     [charger,"Wallbox"],[covers.find(e=>e.kind==="garage"),"Garage"]
   ].filter(([e])=>e);
@@ -419,21 +821,27 @@ export function generateDashboard(config={},hass={}) {
     section("Water leaks","water-alert",cards(detectors.filter(e=>e.kind==="moisture"))),
     section("Equipment","alert-circle-outline",[fold("Equipment status",faults),fold("Discharge limits active",limitFlags,"on")])
   ]);
-  const batteryPower=get("battery_power",power.filter(e=>!e.car && (
-    e.id===config.prefer?.battery_power ||
-    /\b(?:house|home|total) batter(?:y|ies) (?:output |discharge |net )?power\b/.test(e.signal)
-  )));
-  const mainPower=distinct([meter,roof,batteryPower,charger,...power.filter(e=>e.priority)].filter(Boolean));
+  const batteryPower=get("battery_power",power.filter(e=>!e.car && e.override!=="skip" && (
+    ["netIn","netOut","discharge"].includes(e.override) || e.id===config.prefer?.battery_power ||
+    (!e.override && /\b(?:house|home|total) batter(?:y|ies) (?:output |discharge |net )?power\b/.test(e.signal))
+  )),e=>e.override?50:0);
+  const selectedIds=Object.values(plan).flatMap(rows=>array(rows).map(r=>r.id));
+  const sources=all.filter(e=>selectedIds.includes(e.id));
+  const live={type:"custom:autohome-totals",plan,lang,grid_options:{columns:12,rows:"auto"}};
+  const mixed=plan.solar?.length>1 || plan.soc?.length>1;
+  if(mixed&&headline)headline.cards.push(live);
+  const mainPower=distinct([meter,roof,batteryPower,charger,...sources.filter(e=>power.includes(e)&&(!batteryPower||[...array(plan.solar),...array(plan.load),...array(plan.import),...array(plan.export)].some(r=>r.id===e.id))),...power.filter(e=>e.priority)].filter(Boolean));
   const packs=group(storage,e=>e.deviceId||e.id).map(g=>get("battery",g,e=>/\bextra\b/.test(e.signal)?-5:/\bhost\b/.test(e.signal)?0:4));
   const totals=distinct([stateOfCharge,...packs.sort((a,b)=>compare(label(a),label(b)))].filter(Boolean));
-  const packTiles=totals.slice(0,8).map(e=>tile(e,e===stateOfCharge&&storage.length>1?"House battery":label(e).replace(/ Battery (\d+)/i," $1"),
+  const packTiles=totals.slice(0,8).map(e=>tile(e,e===stateOfCharge&&storage.length>1&&aggregateName.test(e.signal)?"House battery":label(e).replace(/ Battery (\d+)/i," $1"),
     {icon:"mdi:home-battery",features:[{type:"trend-graph",hours_to_show:24}]}));
-  const namePower=e=>e===batteryPower?(/\b(output|discharge)\b/.test(e.signal)?"Battery out":"Battery power"):e===meter?"Grid":e===roof?"Solar":e===charger?"Wallbox":label(e);
+  const namePower=e=>e===batteryPower?(/\b(output|discharge)\b/.test(e.signal)?"Battery out":"Battery power"):e===meter?"Grid":e===roof?(plan.solar?.length>1?label(e):"Solar"):e===charger?"Wallbox":label(e);
   add("energy",[
     section("Energy now","transmission-tower",[...mainPower.slice(0,6).map(e=>tile(e,namePower(e))),
       history("Power · 24 h",mainPower,namePower)]),
     section("Batteries","home-battery",[...packTiles,fold("Other battery readings",storage.filter(e=>!totals.slice(0,8).includes(e)))],totals.length>2?2:1),
     section("Meters","meter-electric-outline",[
+      ...(selectedIds.length?[{type:"heading",heading:"Live totals",icon:"mdi:calculator",heading_style:"subtitle"},live]:[]),
       fold("Solar",solar.filter(e=>!mainPower.includes(e))),fold("Power readings",power.filter(e=>!mainPower.slice(0,6).includes(e)&&!solar.includes(e))),
       fold("Energy readings",usage)])
   ]);
@@ -475,6 +883,13 @@ export function generateDashboard(config={},hass={}) {
     section("Safety detectors","shield-alert",[coverage(),...cards(detectors,12)]),
     section("Presence & motion","motion-sensor",cards([...domain("person"),...motion]))
   ]);
+  const domestic=all.filter(e=>oneOf(e.domain,"sensor binary_sensor switch media_player fan cover vacuum valve lawn_mower")&&utility(e));
+  const icons={"Media":"speaker","Cleaning":"robot-vacuum","Shades":"blinds","Garden":"sprout","Printers":"printer",
+    "Network":"lan","Water & gas":"water","Appliances":"washing-machine","Air purifiers":"air-purifier"};
+  add("household",group(ordered(domestic),utility).map(g=>{
+    const title=utility(g[0]);
+    return section(title,icons[title],cards(g,6));
+  }));
   const tracked=all.filter(e=>!e.diagnostic && oneOf(e.domain,"light lock alarm_control_panel switch cover climate fan vacuum sensor binary_sensor camera water_heater humidifier"));
   const low=Number.isFinite(config.battery_threshold)?Math.max(1,Math.min(100,config.battery_threshold)):30;
   const service=all.filter(e=>sensor(e)&&match(e,/\b(lifespan|filter remaining|service counter|last successful backup|filter life)\b/));
@@ -504,7 +919,40 @@ export function generateDashboard(config={},hass={}) {
   link("security",[...locks,...openings,...covers,...cameras,...motion,...domain("person")]);
   link("alarms",[...detectors,...faults,...alarms]);
   link("car",ev);
-  const base=(config.dashboard_path || window.location?.pathname.split("/")[1] || "autohome").replace(/^\/+|\/+$/g,"");
+  if(key && config.discovery!==false){
+    const used=new Map();
+    for(const view of result.views){
+      for(const section of view.sections)for(const card of section.cards){
+        for(const row of [card,...array(card.cards),...array(card.entities)]){
+          if(row.entity&&!used.has(row.entity)&&view.path!=="maintenance")used.set(row.entity,view.title);
+        }
+      }
+    }
+    const rows=visible.map(e=>{
+      const role=sourceRole({...e,override:null});
+      const auto=sourceNames[role]||utility(e)||used.get(e.id)||e.domain;
+      return {id:e.id,name:e.name,room:e.room,auto,options:choices(e),
+        review:!e.override&&(!used.has(e.id)||power.includes(e)&&!selectedIds.includes(e.id)&&!mainPower.includes(e))};
+    });
+    const selections=[["Solar",roof],["Grid",meter],["Battery",stateOfCharge],["Battery power",batteryPower],
+      ["Wallbox",charger],["Car",vehicleBattery],["Indoor",indoor("temperature")],["Humidity",indoor("humidity")],["Weather",weather]];
+    const selected=selections.filter(([,e])=>e).map(([name,e])=>tile(e,t(name)+" · "+label(e),{grid_options:{columns:12,rows:"auto"}}));
+    const details=Object.entries(plan).flatMap(([name,entries])=>array(entries).map(r=>{
+      const e=sources.find(x=>x.id===r.id);
+      return tile(e,t(sourceNames[name])+" · "+label(e),{grid_options:{columns:12,rows:"auto"}});
+    }));
+    const pickers=[["temperature","Indoor",rooms.filter(e=>e.kind==="temperature")],
+      ["humidity","Humidity",rooms.filter(e=>e.kind==="humidity")],
+      ["weather","Weather",domain("weather")],["battery","Battery",storage],
+      ["solar","Solar",power],["grid","Grid",power],["battery_power","Battery power",power],
+      ["charger","Wallbox",ev.filter(e=>power.includes(e))],["car","Car",ev.filter(e=>e.kind==="battery")]]
+      .map(([k,title,list])=>[k,title,list.map(e=>e.id)]);
+    add("discovery",[
+      section("Discovery","compass-outline",[{type:"custom:autohome-discovery",key,rows,lang,pickers,grid_options:{columns:12,rows:"auto"}}],2),
+      section("Overview","home",selected),section("Sources","calculator",details)
+    ]);
+  }
+  observeRegistry(hass,base,config.auto_refresh!==false);
   enableZoom();
   window.autohomeZoom?.add(base);
   const byId=new Map(all.map(e=>[e.id,e]));
@@ -543,6 +991,14 @@ export function generateDashboard(config={},hass={}) {
       section.cards=section.cards.map(card=>interactive(card,view.path));
       if(view.path!=="overview")pairTiles(section.cards);
     }
+  }
+  if(lang!=="en"){
+    function localize(c){
+      for(const field of ["heading","title","name"])if(c[field]&&c[field]!==hass.states?.[c.entity]?.attributes?.friendly_name)c[field]=t(c[field]);
+      if(c.type==="custom:autohome-list")c.lang=lang;
+      for(const child of [...array(c.cards),...array(c.sections),...array(c.entities)])localize(child);
+    }
+    result.views.forEach(localize);
   }
   return result;
 }

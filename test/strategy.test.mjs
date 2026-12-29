@@ -310,3 +310,99 @@ test("power chart includes combined battery output once and honors a net meter o
   assert.ok(override.entities.some(e=>e.entity==="sensor.bank_net"));
   assert.ok(!override.entities.some(e=>e.entity.includes("battery")));
 });
+
+const {energyValues,observeRegistry}=await import("../dist/autohome.js");
+const totalsOf=(h,c={})=>flatten(find(generate(c,h),"energy")).find(c=>c.plan)?.plan;
+function meter(h,id,device_id,value,unit="W",kind="power"){
+  h.add("sensor."+id,kind,{device_id},{unit_of_measurement:unit},String(value));
+}
+test("mixed brands, mirrors and unequal capacity banks",()=>{
+  const h=house();
+  meter(h,"east_pv_power","east",1.3,"kW");
+  meter(h,"east_pv_total_power","east",1300);
+  meter(h,"west_solar_power","west",500);
+  meter(h,"west_pv_mppt_1","west",500);
+  meter(h,"alpha_battery_soc","a",25,"%","battery");
+  meter(h,"alpha_battery_capacity","a",6000,"Wh","energy");
+  meter(h,"beta_battery_soc","b",75,"%","battery");
+  meter(h,"beta_battery_capacity","b",2,"kWh","energy");
+  meter(h,"alpha_battery_charge_power","a",300);
+  meter(h,"alpha_battery_discharge_power","a",0);
+  meter(h,"beta_battery_total_input_power","b",20);
+  meter(h,"beta_battery_total_output_power","b",70);
+  meter(h,"beta_battery_rated_output_power","b",2000);
+  meter(h,"grid_power","grid",-400);
+  const p=totalsOf(h,{grid_direction:"import"});
+  assert.deepEqual(energyValues(p,h.states),{Solar:1800,Battery:37.5,Stored:3,"Battery in":300,"Battery out":50,"Grid import":0,"Grid export":400,"House load":1150});
+  h.states["sensor.west_solar_power"].state="unavailable";
+  assert.equal(energyValues(p,h.states).Solar,undefined);
+  assert.equal(energyValues(p,h.states)["House load"],undefined);
+  meter(h,"house_solar_power","house",1720);
+  assert.equal(energyValues(totalsOf(h),h.states).Solar,1720);
+});
+test("combined discharge takes precedence while charging uses independent banks",()=>{
+  const h=house();
+  meter(h,"house_battery_output_power","total",340);
+  meter(h,"batteries_charge_discharge_power","a",-300);
+  meter(h,"secondary_battery_total_input_power","b",70);
+  meter(h,"secondary_battery_total_output_power","b",0);
+  const cfg={assign:{"sensor.batteries_charge_discharge_power":"netIn"}};
+  assert.deepEqual(energyValues(totalsOf(h,cfg),h.states),{"Battery out":340,"Battery in":70});
+  assert.equal(energyValues(totalsOf(h,{assign:{"sensor.house_battery_output_power":"skip","sensor.batteries_charge_discharge_power":"netIn"}}),h.states)["Battery out"],300);
+});
+test("localized rooms, translated power roles and non-English appliances",()=>{
+  const h=house();
+  h.user={id:"test"};h.language="de-DE";
+  meter(h,"netzbezug","grid",100);
+  meter(h,"einspeisung","grid",0);
+  meter(h,"solarleistung","roof",500);
+  h.add("switch.waschmaschine");
+  h.add("switch.steckdose");
+  h.add("media_player.kitchen");
+  assert.equal(energyValues(totalsOf(h),h.states)["House load"],600);
+  for(const [language,title] of [["de","Übersicht"],["ro","Acasă"],["fr","Accueil"],["es","Inicio"]]){
+    const d=generate({language},h);
+    assert.equal(d.views[0].title,title);
+    assert.ok(find(d,"discovery"));
+    assert.ok(find(d,"household"));
+    assert.ok(find(d,"lights"));
+    verify(d,h);
+  }
+});
+test("per-user overrides do not change shared state, or revive hidden sensors",()=>{
+  const h=house();h.user={id:"alice"};
+  meter(h,"meter","one",42);meter(h,"hidden","two",8);
+  h.entities["sensor.hidden"].hidden=true;
+  const before=JSON.stringify(h);
+  window.localStorage={getItem:k=>k==="autohome:2:home:alice"?JSON.stringify({assign:{"sensor.meter":"solar","sensor.hidden":"solar"}}):null};
+  try{
+    const d=generate({dashboard_path:"home"},h);
+    assert.equal(overview(d).find(c=>c.name==="Solar").entity,"sensor.meter");
+    assert.ok(!JSON.stringify(d).includes("sensor.hidden"));
+    assert.equal(JSON.stringify(h),before);
+    assert.ok(!overview(generate({dashboard_path:"other"},h)).some(c=>c.name==="Solar"));
+  }finally{delete window.localStorage;}
+});
+test("registry changes coalesce, unrelated pages and editors are protected",async()=>{
+  const subs=[],timers=new Map();let refreshed=0,stopped=0;
+  const hass={connection:{subscribeEvents(fn,event){subs.push({fn,event});return Promise.resolve(()=>stopped++);}}};
+  const {setTimeout,clearTimeout}=globalThis;
+  try{
+    globalThis.setTimeout=fn=>{timers.set(fn,fn);return fn;};
+    globalThis.clearTimeout=fn=>timers.delete(fn);
+    window.location={pathname:"/demo/lights",search:"",reload:()=>refreshed++};
+    globalThis.document={hidden:false,querySelector:()=>null};
+    observeRegistry(hass,"demo",true);observeRegistry(hass,"demo",true);
+    await Promise.resolve();
+    assert.equal(subs.length,5);
+    subs[0].fn({data:{action:"create"}});subs[1].fn({data:{action:"remove"}});
+    assert.equal(timers.size,1);
+    const refresh=[...timers.keys()][0];
+    window.location.pathname="/elsewhere";refresh();
+    window.location.pathname="/demo/discovery";refresh();
+    assert.equal(refreshed,0);
+    window.location.pathname="/demo/energy";refresh();
+    assert.equal(refreshed,1);
+    observeRegistry(hass,"demo",false);assert.equal(stopped,5);
+  }finally{Object.assign(globalThis,{setTimeout,clearTimeout});delete window.location;delete globalThis.document;}
+});
