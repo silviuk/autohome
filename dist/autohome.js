@@ -1,4 +1,4 @@
-// Autohome · 1.2.2 · standalone Home Assistant dashboard strategy
+// Autohome · 1.2.3 · standalone Home Assistant dashboard strategy
 const views = [
   ["overview","Overview","home"], ["alarms","Alarms","alarm-light"],
   ["energy","Energy","solar-power-variant"], ["car","Car","car-electric"],
@@ -73,22 +73,27 @@ function enableZoom() {
     const chart = path.find(el => el.localName === "hui-history-graph-card");
     const config = chart?.config ?? chart?._config;
     if (!config?.autohome_zoom || !chart.hass) return;
-    const dialog = document.createElement("dialog");
-    dialog.style.cssText = "width:min(92vw,1200px);max-width:92vw;max-height:90dvh;background:var(--card-background-color);color:var(--primary-text-color);border:0;border-radius:16px";
-    dialog.setAttribute("aria-label",config.title);
-    const close = document.createElement("button");
-    close.textContent = "×";
-    close.setAttribute("aria-label","Close");
-    close.style.cssText = "display:block;margin-left:auto;background:none;color:inherit;border:0;font-size:24px;width:44px;height:44px;cursor:pointer";
-    close.onclick = () => dialog.close();
-    const expanded = document.createElement(chart.localName);
-    expanded.setConfig({...config,autohome_zoom:false});
-    expanded.hass = chart.hass;
-    dialog.append(close,expanded);
-    dialog.onclose = () => dialog.remove();
-    dialog.onclick = e => {if(e.target === dialog)dialog.close();};
-    document.body.append(dialog);
-    dialog.showModal();
+    // Keep the subscribed HA card in its own tree. A detached clone loses history context.
+    if (!chart.showPopover || !chart.shadowRoot || chart.hasAttribute("popover")) return;
+    const style=document.createElement("style");
+    style.textContent=":host(:popover-open){position:fixed!important;inset:0!important;margin:auto!important;box-sizing:border-box!important;width:min(94vw,1200px)!important;height:fit-content!important;max-height:92dvh!important;overflow:auto!important;padding:46px 12px 12px!important;background:var(--card-background-color)!important;color:var(--primary-text-color)!important;border:0!important;border-radius:16px!important;display:block!important}:host::backdrop{background:rgba(0,0,0,.58)}";
+    const close=document.createElement("button");
+    close.textContent="×";
+    close.setAttribute("aria-label","Close enlarged graph");
+    close.style.cssText="position:absolute;top:0;right:8px;background:none;color:inherit;border:0;font-size:24px;width:44px;height:44px;cursor:pointer";
+    close.onclick=()=>chart.hidePopover();
+    const restore=()=>{
+      chart.removeEventListener("beforetoggle",onToggle);
+      chart.removeAttribute("popover");
+      close.remove();
+      style.remove();
+    };
+    const onToggle=e=>{if(e.newState==="closed")queueMicrotask(restore);};
+    chart.shadowRoot.append(style,close);
+    chart.addEventListener("beforetoggle",onToggle);
+    chart.setAttribute("popover","auto");
+    try { chart.showPopover(); close.focus({preventScroll:true}); }
+    catch { restore(); }
   },true);
 }
 
@@ -414,12 +419,16 @@ export function generateDashboard(config={},hass={}) {
     section("Water leaks","water-alert",cards(detectors.filter(e=>e.kind==="moisture"))),
     section("Equipment","alert-circle-outline",[fold("Equipment status",faults),fold("Discharge limits active",limitFlags,"on")])
   ]);
-  const mainPower=distinct([meter,roof,charger,...power.filter(e=>e.priority)].filter(Boolean));
+  const batteryPower=get("battery_power",power.filter(e=>!e.car && (
+    e.id===config.prefer?.battery_power ||
+    /\b(?:house|home|total) batter(?:y|ies) (?:output |discharge |net )?power\b/.test(e.signal)
+  )));
+  const mainPower=distinct([meter,roof,batteryPower,charger,...power.filter(e=>e.priority)].filter(Boolean));
   const packs=group(storage,e=>e.deviceId||e.id).map(g=>get("battery",g,e=>/\bextra\b/.test(e.signal)?-5:/\bhost\b/.test(e.signal)?0:4));
   const totals=distinct([stateOfCharge,...packs.sort((a,b)=>compare(label(a),label(b)))].filter(Boolean));
   const packTiles=totals.slice(0,8).map(e=>tile(e,e===stateOfCharge&&storage.length>1?"House battery":label(e).replace(/ Battery (\d+)/i," $1"),
     {icon:"mdi:home-battery",features:[{type:"trend-graph",hours_to_show:24}]}));
-  const namePower=e=>e===meter?"Grid":e===roof?"Solar":e===charger?"Wallbox":label(e);
+  const namePower=e=>e===batteryPower?(/\b(output|discharge)\b/.test(e.signal)?"Battery out":"Battery power"):e===meter?"Grid":e===roof?"Solar":e===charger?"Wallbox":label(e);
   add("energy",[
     section("Energy now","transmission-tower",[...mainPower.slice(0,6).map(e=>tile(e,namePower(e))),
       history("Power · 24 h",mainPower,namePower)]),

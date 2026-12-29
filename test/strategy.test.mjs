@@ -298,3 +298,15 @@ test("shared icons, distinct ventilation controls and compact detail rows",()=>{
   assert.deepEqual(lights.map(c=>c.grid_options.columns),[6,6,12]);
   verify(d,h);
 });
+test("power chart includes combined battery output once and honors a net meter override",()=>{
+  const h=house();
+  for(const id of ["grid_power","solar_power","wallbox_power","inverter_battery_power","house_battery_output_power","bank_net"])
+    h.add("sensor."+id,"power",{}, {unit_of_measurement:"W"},"123");
+  const graph=config=>flatten(find(generate(config,h),"energy")).find(c=>c.type==="history-graph");
+  const g=graph({});
+  assert.ok(g.autohome_zoom);
+  assert.deepEqual(g.entities.filter(e=>e.entity.includes("battery")),[{entity:"sensor.house_battery_output_power",name:"Battery out"}]);
+  const override=graph({prefer:{battery_power:"sensor.bank_net"}});
+  assert.ok(override.entities.some(e=>e.entity==="sensor.bank_net"));
+  assert.ok(!override.entities.some(e=>e.entity.includes("battery")));
+});
